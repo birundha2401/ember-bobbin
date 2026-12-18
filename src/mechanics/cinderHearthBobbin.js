@@ -44,10 +44,14 @@
       this.windingProgress = 0;
       this.totalRevolutions = 0;
 
-      // Player interaction preparation state
+      // Player selection & winding control state
       this.hoveredNodeId = null;
+      this.selectedNodeId = this.nodes[0].id;
       this.activeNodeId = null;
       this.isInteracting = false;
+      this.isMouseWinding = false;
+      this.isKeyboardWinding = false;
+      this._heldWindKeys = new Set();
       this._lastDragAngle = null;
       this._dragAngularDelta = 0;
     }
@@ -74,6 +78,7 @@
         rotation: initialRotation,
         angularVelocity: this.bobbinCfg.BASE_ANGULAR_VELOCITY,
         hoverAmount: 0,
+        selectedAmount: id === 'cinder' ? 1 : 0,
         activeAmount: 0,
       };
     }
@@ -89,10 +94,12 @@
 
       this.nodes[0].rotation = 0;
       this.nodes[1].rotation = Math.PI / 6;
+      this.selectedNodeId = this.nodes[0].id;
 
       for (const node of this.nodes) {
         node.angularVelocity = this.bobbinCfg.BASE_ANGULAR_VELOCITY;
         node.hoverAmount = 0;
+        node.selectedAmount = node.id === this.selectedNodeId ? 1 : 0;
         node.activeAmount = 0;
       }
 
@@ -100,15 +107,148 @@
     }
 
     /**
-     * Clears active pointer hover/grab state without resetting winding state.
+     * Clears active pointer/keyboard winding state while preserving valid selection.
      */
     cancelInput() {
       this.hoveredNodeId = null;
       this.activeNodeId = null;
       this.isInteracting = false;
+      this.isMouseWinding = false;
+      this.isKeyboardWinding = false;
+      this._heldWindKeys.clear();
       this._lastDragAngle = null;
       this._dragAngularDelta = 0;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
+    }
+
+    /**
+     * Validates and selects a bobbin node by ID.
+     * Rejects invalid/unknown node IDs or selection switches mid-drag.
+     * @param {string} nodeId
+     * @returns {boolean} True if selection is valid and applied.
+     */
+    selectNode(nodeId) {
+      if (typeof nodeId !== 'string' || !nodeId) return false;
+      const targetNode = this._getNodeById(nodeId);
+      if (!targetNode) return false;
+      if (this.isMouseWinding && this.activeNodeId && this.activeNodeId !== nodeId) {
+        return false;
+      }
+
+      this.selectedNodeId = targetNode.id;
+      if (this.isKeyboardWinding && !this.isMouseWinding) {
+        this.activeNodeId = targetNode.id;
+      }
+      return true;
+    }
+
+    /**
+     * Validates and selects a bobbin node by index.
+     * @param {number} index
+     * @returns {boolean}
+     */
+    selectNodeByIndex(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= this.nodes.length) {
+        return false;
+      }
+      return this.selectNode(this.nodes[index].id);
+    }
+
+    /**
+     * Toggles selection to the next valid bobbin node.
+     * @returns {boolean}
+     */
+    cycleSelectedNode() {
+      const currentIdx = this.nodes.findIndex((n) => n.id === this.selectedNodeId);
+      const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % this.nodes.length;
+      return this.selectNodeByIndex(nextIdx);
+    }
+
+    /**
+     * Normalizes supported keyboard winding key identifiers.
+     * @param {KeyboardEvent} event
+     * @returns {string | null}
+     */
+    _getWindKeyId(event) {
+      const code = event.code || '';
+      const key = event.key || '';
+      if (code === 'Space' || key === ' ' || key === 'Spacebar') return 'Space';
+      if (code === 'KeyW' || key === 'w' || key === 'W') return 'KeyW';
+      if (code === 'ArrowUp' || key === 'ArrowUp') return 'ArrowUp';
+      return null;
+    }
+
+    /**
+     * Handles keyboard node selection and hold-to-wind input.
+     * @param {KeyboardEvent} event
+     * @returns {boolean} True if handled by bobbin controls.
+     */
+    onKeyDown(event) {
+      const code = event.code || '';
+      const key = event.key || '';
+
+      if (!event.repeat) {
+        if (key === '1' || code === 'Digit1' || code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyA' || key === 'a' || key === 'A') {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          this.selectNodeByIndex(0);
+          return true;
+        }
+        if (key === '2' || code === 'Digit2' || code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyD' || key === 'd' || key === 'D') {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          this.selectNodeByIndex(1);
+          return true;
+        }
+        if (code === 'Tab' || key === 'Tab') {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          this.cycleSelectedNode();
+          return true;
+        }
+      }
+
+      const windKey = this._getWindKeyId(event);
+      if (windKey) {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        if (!this.selectedNodeId || !this._getNodeById(this.selectedNodeId)) {
+          return false;
+        }
+        this._heldWindKeys.add(windKey);
+        this._syncInteractionState();
+        return true;
+      }
+
+      return false;
+    }
+
+    /**
+     * Releases keyboard winding keys cleanly.
+     * @param {KeyboardEvent} event
+     * @returns {boolean}
+     */
+    onKeyUp(event) {
+      const windKey = this._getWindKeyId(event);
+      if (!windKey) return false;
+
+      this._heldWindKeys.delete(windKey);
+      this._syncInteractionState();
+      return true;
+    }
+
+    /**
+     * Reconciles mouse and keyboard winding states into unified interaction flags.
+     */
+    _syncInteractionState() {
+      this.isKeyboardWinding = this._heldWindKeys.size > 0 && Boolean(this._getNodeById(this.selectedNodeId));
+      this.isInteracting = this.isMouseWinding || this.isKeyboardWinding;
+
+      if (this.isMouseWinding && this.activeNodeId) {
+        this.targetTension = this.bobbinCfg.INTERACT_TENSION;
+      } else if (this.isKeyboardWinding && this.selectedNodeId) {
+        this.activeNodeId = this.selectedNodeId;
+        this.targetTension = this.bobbinCfg.INTERACT_TENSION;
+      } else {
+        this.activeNodeId = null;
+        this.targetTension = this.bobbinCfg.BASE_TENSION;
+      }
     }
 
     /**
@@ -118,6 +258,7 @@
      * @returns {object | null}
      */
     hitTestNode(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       for (const node of this.nodes) {
         const dx = x - node.x;
         const dy = y - node.y;
@@ -129,13 +270,13 @@
     }
 
     /**
-     * Updates hover/drag tracking for player interaction preparation.
+     * Updates hover/drag tracking for mouse node selection and rotary winding.
      * @param {number} x
      * @param {number} y
      * @returns {string} Desired CSS cursor.
      */
     onPointerMove(x, y) {
-      if (this.isInteracting && this.activeNodeId) {
+      if (this.isMouseWinding && this.activeNodeId) {
         const activeNode = this._getNodeById(this.activeNodeId);
         if (activeNode) {
           const angle = Math.atan2(y - activeNode.y, x - activeNode.x);
@@ -156,37 +297,38 @@
     }
 
     /**
-     * Begins pointer interaction on a bobbin node.
+     * Selects a valid bobbin node and begins mouse winding/grabbing.
+     * Ignores clicks outside valid node bounds.
      * @param {number} x
      * @param {number} y
-     * @returns {boolean} True if a node was grabbed.
+     * @returns {boolean} True if a valid node was selected and grabbed.
      */
     onPointerDown(x, y) {
       const hit = this.hitTestNode(x, y);
       if (!hit) return false;
 
       this.hoveredNodeId = hit.id;
+      this.selectedNodeId = hit.id;
       this.activeNodeId = hit.id;
-      this.isInteracting = true;
+      this.isMouseWinding = true;
       this._lastDragAngle = Math.atan2(y - hit.y, x - hit.x);
       this._dragAngularDelta = 0;
-      this.targetTension = this.bobbinCfg.INTERACT_TENSION;
+      this._syncInteractionState();
       return true;
     }
 
     /**
-     * Ends active pointer interaction on the bobbin.
+     * Ends active mouse winding while keeping the selected node chosen.
      * @param {number} x
      * @param {number} y
-     * @returns {boolean} True if an interaction ended.
+     * @returns {boolean} True if mouse interaction ended.
      */
     onPointerUp(x, y) {
-      if (!this.isInteracting) return false;
+      if (!this.isMouseWinding) return false;
 
-      this.isInteracting = false;
-      this.activeNodeId = null;
+      this.isMouseWinding = false;
       this._lastDragAngle = null;
-      this.targetTension = this.bobbinCfg.BASE_TENSION;
+      this._syncInteractionState();
 
       const hit = this.hitTestNode(x, y);
       this.hoveredNodeId = hit ? hit.id : null;
@@ -221,7 +363,10 @@
         windingProgress: this.windingProgress,
         totalRevolutions: this.totalRevolutions,
         isInteracting: this.isInteracting,
+        isMouseWinding: this.isMouseWinding,
+        isKeyboardWinding: this.isKeyboardWinding,
         hoveredNodeId: this.hoveredNodeId,
+        selectedNodeId: this.selectedNodeId,
         activeNodeId: this.activeNodeId,
         nodes: this.nodes.map((n) => ({
           id: n.id,
@@ -244,13 +389,15 @@
      * @param {number} dt
      */
     update(dt) {
+      const windingActive = this.isInteracting;
+
       // Smoothly interpolate thread tension toward target
-      const tensionRate = this.isInteracting ? 6.5 : 3.2;
+      const tensionRate = windingActive ? 7.5 : 3.5;
       this.threadTension +=
         (this.targetTension - this.threadTension) * Math.min(1, dt * tensionRate);
       this.threadTension = clamp(this.threadTension, 0, 1);
 
-      const targetVelocity = this.isInteracting
+      const targetVelocity = windingActive
         ? this.bobbinCfg.INTERACT_ANGULAR_VELOCITY
         : this.bobbinCfg.BASE_ANGULAR_VELOCITY;
 
@@ -259,13 +406,15 @@
 
       for (const node of this.nodes) {
         const isHovered = this.hoveredNodeId === node.id;
-        const isActive = this.activeNodeId === node.id;
+        const isSelected = this.selectedNodeId === node.id;
+        const isActive = this.activeNodeId === node.id && windingActive;
 
-        node.hoverAmount += ((isHovered || isActive ? 1 : 0) - node.hoverAmount) * Math.min(1, dt * 10);
-        node.activeAmount += ((isActive ? 1 : 0) - node.activeAmount) * Math.min(1, dt * 12);
+        node.hoverAmount += ((isHovered || isActive ? 1 : 0) - node.hoverAmount) * Math.min(1, dt * 12);
+        node.selectedAmount += ((isSelected ? 1 : 0) - node.selectedAmount) * Math.min(1, dt * 12);
+        node.activeAmount += ((isActive ? 1 : 0) - node.activeAmount) * Math.min(1, dt * 14);
 
         node.angularVelocity +=
-          (targetVelocity - node.angularVelocity) * Math.min(1, dt * 4.5);
+          (targetVelocity - node.angularVelocity) * Math.min(1, dt * 7);
 
         node.rotation += node.angularVelocity * dt + dragStep * 0.65;
       }
@@ -281,7 +430,8 @@
     }
 
     /**
-     * Renders mounting brackets, connected thread paths, and both rotating bobbin nodes.
+     * Renders mounting brackets, connected thread paths, rotating bobbin nodes,
+     * and unobtrusive control prompts inside the Forge Workbay.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
@@ -292,6 +442,7 @@
       this._drawThreadPaths(ctx, nodeA, nodeB, elapsed);
       this._drawBobbinNode(ctx, nodeA, elapsed);
       this._drawBobbinNode(ctx, nodeB, elapsed);
+      this._drawControlHint(ctx);
     }
 
     /**
@@ -444,25 +595,75 @@
     }
 
     /**
-     * Draws an individual forged-iron & ember-wound bobbin node with visible rotation.
+     * Draws an individual forged-iron & ember-wound bobbin node with visible rotation,
+     * selection reticle, and active winding glow feedback.
      * @param {CanvasRenderingContext2D} ctx
      * @param {object} node
      * @param {number} elapsed
      */
     _drawBobbinNode(ctx, node, elapsed) {
-      const { x, y, outerRadius, windingRadius, coreRadius, rotation, hoverAmount, activeAmount } = node;
+      const {
+        x,
+        y,
+        outerRadius,
+        windingRadius,
+        coreRadius,
+        rotation,
+        hoverAmount,
+        selectedAmount,
+        activeAmount,
+      } = node;
       const pulse = 0.86 + 0.14 * Math.sin(elapsed * 2.8 + (node.id === 'hearth' ? 1.2 : 0));
 
       ctx.save();
       ctx.translate(x, y);
 
-      // Subtle interactive readiness halo on hover / active grab
-      if (hoverAmount > 0.02 || activeAmount > 0.02) {
-        const ringAlpha = 0.22 * hoverAmount + 0.35 * activeAmount;
-        ctx.strokeStyle = `rgba(255, 178, 72, ${ringAlpha.toFixed(3)})`;
-        ctx.lineWidth = 2.5;
+      // Additive ember surge aura when actively winding this node
+      if (activeAmount > 0.02) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const activePulse = 0.88 + 0.12 * Math.sin(elapsed * 12);
+        const surge = ctx.createRadialGradient(0, 0, coreRadius, 0, 0, (outerRadius + 30) * activePulse);
+        surge.addColorStop(0, `rgba(255, 195, 82, ${(0.28 * activeAmount).toFixed(3)})`);
+        surge.addColorStop(0.65, `rgba(255, 96, 22, ${(0.24 * activeAmount).toFixed(3)})`);
+        surge.addColorStop(1, 'rgba(255, 60, 10, 0)');
+        ctx.fillStyle = surge;
         ctx.beginPath();
-        ctx.arc(0, 0, outerRadius + 7, 0, Math.PI * 2);
+        ctx.arc(0, 0, outerRadius + 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Selection ring & corner reticle ticks for the currently selected node
+      if (selectedAmount > 0.02) {
+        const selRingAlpha = (0.38 + 0.28 * activeAmount) * selectedAmount;
+        ctx.strokeStyle = `rgba(255, 196, 94, ${selRingAlpha.toFixed(3)})`;
+        ctx.lineWidth = 1.8 + activeAmount * 1.2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 4 subtle forged reticle ticks around the selected spool
+        const tickDist = outerRadius + 15;
+        ctx.strokeStyle = `rgba(255, 222, 148, ${(0.65 * selectedAmount).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        for (let t = 0; t < 4; t++) {
+          const a = t * (Math.PI * 0.5) + Math.PI * 0.25;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * (tickDist - 4), Math.sin(a) * (tickDist - 4));
+          ctx.lineTo(Math.cos(a) * (tickDist + 4), Math.sin(a) * (tickDist + 4));
+          ctx.stroke();
+        }
+      }
+
+      // Subtle hover halo when pointer hovers over a node
+      if (hoverAmount > 0.02 && activeAmount <= 0.5) {
+        ctx.strokeStyle = `rgba(255, 178, 72, ${(0.25 * hoverAmount).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 6, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -470,8 +671,8 @@
       ctx.save();
       const coilGrad = ctx.createRadialGradient(0, 0, coreRadius, 0, 0, windingRadius + 4);
       coilGrad.addColorStop(0, '#9e2608');
-      coilGrad.addColorStop(0.55, '#ff7d20');
-      coilGrad.addColorStop(0.85, '#ffcf6e');
+      coilGrad.addColorStop(0.55, activeAmount > 0.3 ? '#ff9836' : '#ff7d20');
+      coilGrad.addColorStop(0.85, activeAmount > 0.3 ? '#ffe89e' : '#ffcf6e');
       coilGrad.addColorStop(1, '#d8450c');
       ctx.fillStyle = coilGrad;
       ctx.beginPath();
@@ -479,7 +680,7 @@
       ctx.fill();
 
       // Concentric glowing filament wrap lines
-      ctx.strokeStyle = `rgba(255, 240, 190, ${(0.55 * pulse).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255, 240, 190, ${((0.55 + activeAmount * 0.35) * pulse).toFixed(3)})`;
       ctx.lineWidth = 1.2;
       for (let wr = coreRadius + 4; wr < windingRadius - 1; wr += 4.5) {
         ctx.beginPath();
@@ -500,8 +701,11 @@
       ctx.stroke();
 
       // Rim bronze highlight ring
-      ctx.strokeStyle = hoverAmount > 0.2 ? '#ffbe6b' : this.palette.bronzeRim;
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle =
+        activeAmount > 0.25 || hoverAmount > 0.2 || selectedAmount > 0.5
+          ? '#ffbe6b'
+          : this.palette.bronzeRim;
+      ctx.lineWidth = 1.8 + activeAmount * 0.7;
       ctx.beginPath();
       ctx.arc(0, 0, outerRadius, 0, Math.PI * 2);
       ctx.stroke();
@@ -543,7 +747,7 @@
       ctx.beginPath();
       ctx.arc(0, 0, coreRadius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = this.palette.goldTrim;
+      ctx.strokeStyle = activeAmount > 0.25 ? this.palette.emberCore : this.palette.goldTrim;
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
@@ -565,13 +769,42 @@
 
       ctx.restore();
 
-      // Subtle node nameplate beneath spool
+      // Subtle node nameplate & selection/active badge beneath spool
+      const keyTag = node.id === 'cinder' ? '[1]' : '[2]';
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = hoverAmount > 0.2 ? this.palette.emberCore : 'rgba(196, 180, 165, 0.62)';
-      ctx.fillText(node.label, 0, outerRadius + 24);
+      ctx.fillStyle =
+        activeAmount > 0.2 || selectedAmount > 0.5 || hoverAmount > 0.2
+          ? this.palette.emberCore
+          : 'rgba(196, 180, 165, 0.62)';
+      ctx.fillText(`${keyTag} ${node.label}`, 0, outerRadius + 28);
 
+      if (selectedAmount > 0.45) {
+        ctx.font = `600 9px ${this.fonts.UI}`;
+        ctx.fillStyle = activeAmount > 0.25 ? this.palette.emberHot : 'rgba(216, 155, 75, 0.85)';
+        ctx.fillText(activeAmount > 0.25 ? 'WINDING' : 'ACTIVE NODE', 0, outerRadius + 43);
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws an unobtrusive control legend along the lower rim of the Forge Workbay.
+     * @param {CanvasRenderingContext2D} ctx
+     */
+    _drawControlHint(ctx) {
+      const { x, y, width, height } = this.playableArea;
+      ctx.save();
+      ctx.font = `500 11px ${this.fonts.UI}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(196, 180, 165, 0.56)';
+      ctx.fillText(
+        'SELECT: CLICK NODE / 1-2 / A-D / TAB   ·   WIND: HOLD CLICK, DRAG OR HOLD SPACE / W / UP',
+        x + width * 0.5,
+        y + height - 20
+      );
       ctx.restore();
     }
   }

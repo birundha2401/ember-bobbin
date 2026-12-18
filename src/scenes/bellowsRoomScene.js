@@ -101,11 +101,21 @@
      * @param {KeyboardEvent} event
      */
     onKeyDown(event) {
-      if (event.repeat) return;
       if (event.key === 'Escape') {
+        if (event.repeat) return;
         event.preventDefault();
         this.homeButton.activate();
+        return;
       }
+
+      this.bobbin.onKeyDown(event);
+    }
+
+    /**
+     * @param {KeyboardEvent} event
+     */
+    onKeyUp(event) {
+      this.bobbin.onKeyUp(event);
     }
 
     /**

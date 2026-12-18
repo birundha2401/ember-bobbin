@@ -132,6 +132,17 @@
           scene.onKeyDown(event);
         }
       });
+
+      global.addEventListener('keyup', (event) => {
+        if (this.stateManager.isTransitioning()) {
+          cancelSceneInput();
+          return;
+        }
+        const scene = this._getActiveScene();
+        if (scene.onKeyUp) {
+          scene.onKeyUp(event);
+        }
+      });
     }
 
     /**
