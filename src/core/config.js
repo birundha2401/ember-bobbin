@@ -39,6 +39,18 @@
       WRAP_SPEED: 0.88,
     }),
 
+    SPOOL: Object.freeze({
+      CONSUMPTION_PER_WRAP: 10,
+      LOW_THRESHOLD_RATIO: 0.25,
+      LEVEL_CAPACITIES: Object.freeze({
+        1: 60,
+        2: 80,
+        3: 90,
+        4: 105,
+        5: 125,
+      }),
+    }),
+
     FONTS: Object.freeze({
       DISPLAY: '"Cinzel", Georgia, "Times New Roman", serif',
       UI: '"Inter", system-ui, -apple-system, sans-serif',

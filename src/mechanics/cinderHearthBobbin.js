@@ -47,7 +47,14 @@
           level: options.level || 1,
         });
 
-      // Core thread-winding state variables (no spool depletion)
+      this.threadSpool =
+        options.threadSpool ||
+        new EmberBobbin.ThreadSpoolSystem(config.SPOOL, {
+          level: options.level || 1,
+          capacity: options.spoolCapacity,
+        });
+
+      // Core thread-winding state variables
       this.threadTension = this.bobbinCfg.BASE_TENSION;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
       this.windingProgress = 0;
@@ -108,23 +115,37 @@
     }
 
     /**
-     * Loads a target seam pattern (by level number 1..5 or pattern object) and resets wrap state.
+     * Loads a target seam pattern (by level number 1..5 or pattern object),
+     * configures matching spool capacity, and resets wrap state.
      * @param {number | { level?: number, name?: string, sequence: string[] }} patternOrLevel
+     * @param {number} [customCapacity]
      */
-    loadSeamPattern(patternOrLevel) {
+    loadSeamPattern(patternOrLevel, customCapacity) {
       if (typeof patternOrLevel === 'number') {
         this.seamPattern.loadLevelPattern(patternOrLevel);
+        this.threadSpool.configureForLevel(patternOrLevel, customCapacity);
       } else {
         this.seamPattern.setPattern(patternOrLevel);
+        this.threadSpool.configureForLevel(patternOrLevel.level || 1, customCapacity);
       }
       this.reset();
     }
 
     /**
-     * Resets mechanism state, active pattern progress, and transient interaction flags.
+     * Configures spool capacity directly for a level (1..5) or custom cap.
+     * @param {number} level
+     * @param {number} [customCapacity]
+     */
+    configureSpoolForLevel(level, customCapacity) {
+      this.threadSpool.configureForLevel(level, customCapacity);
+    }
+
+    /**
+     * Resets mechanism state, active pattern progress, spool supply, and transient flags.
      */
     reset() {
       this.seamPattern.reset();
+      this.threadSpool.reset();
       this.threadTension = this.bobbinCfg.BASE_TENSION;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
       this.windingProgress = 0;
@@ -269,9 +290,14 @@
         this._heldWindKeys.add(windKey);
 
         if (isNewPress) {
-          const check = this.seamPattern.validateActivation(this.selectedNodeId);
-          if (!check.valid) {
-            this._triggerInvalidSequence(this.selectedNodeId, check.reason);
+          if (this.threadSpool.isEmpty()) {
+            this.threadSpool.notifyEmptyAttempt();
+            this._triggerInvalidSequence(this.selectedNodeId, 'SPOOL EMPTY');
+          } else {
+            const check = this.seamPattern.validateActivation(this.selectedNodeId);
+            if (!check.valid) {
+              this._triggerInvalidSequence(this.selectedNodeId, check.reason);
+            }
           }
         }
 
@@ -330,15 +356,21 @@
         ? this.seamPattern.validateActivation(this.activeNodeId)
         : { valid: false };
 
+      const spoolReady = this.threadSpool.canWind();
       this.expectedNodeId = this.seamPattern.getCurrentTargetNodeId();
       this.isValidWinding =
         this.isInteracting &&
         !this._awaitingNodeSwitch &&
+        spoolReady &&
         validation.valid;
 
-      this.targetTension = this.isValidWinding
-        ? this.bobbinCfg.INTERACT_TENSION
-        : this.bobbinCfg.BASE_TENSION;
+      if (!spoolReady) {
+        this.targetTension = 0;
+      } else {
+        this.targetTension = this.isValidWinding
+          ? this.bobbinCfg.INTERACT_TENSION
+          : this.bobbinCfg.BASE_TENSION;
+      }
     }
 
     /**
@@ -420,9 +452,14 @@
       this._dragAngularDelta = 0;
       this._reverseDragAccum = 0;
 
-      const check = this.seamPattern.validateActivation(hit.id);
-      if (!check.valid) {
-        this._triggerInvalidSequence(hit.id, check.reason);
+      if (this.threadSpool.isEmpty()) {
+        this.threadSpool.notifyEmptyAttempt();
+        this._triggerInvalidSequence(hit.id, 'SPOOL EMPTY');
+      } else {
+        const check = this.seamPattern.validateActivation(hit.id);
+        if (!check.valid) {
+          this._triggerInvalidSequence(hit.id, check.reason);
+        }
       }
 
       this._syncInteractionState();
@@ -491,6 +528,7 @@
         invalidNodeId: this.invalidNodeId,
         lastInvalidReason: this.lastInvalidReason,
         seamPattern: this.seamPattern.getState(),
+        threadSpool: this.threadSpool.getState(),
         nodes: this.nodes.map((n) => ({
           id: n.id,
           rotation: n.rotation,
@@ -510,7 +548,18 @@
     }
 
     /**
-     * Advances bobbin rotation, animated thread wrapping, tension, and valid winding progress.
+     * Returns the current visual coil radius for a node based on remaining spool supply.
+     * @param {object} node
+     * @returns {number}
+     */
+    _getEffectiveWindingRadius(node) {
+      const ratio = this.threadSpool.getVisualRatio();
+      return node.coreRadius + (node.windingRadius - node.coreRadius) * ratio;
+    }
+
+    /**
+     * Advances bobbin rotation, animated thread wrapping, spool depletion, tension,
+     * and valid winding progress.
      * @param {number} dt
      */
     update(dt) {
@@ -528,20 +577,20 @@
       const dragStep = this._dragAngularDelta;
       this._dragAngularDelta = 0;
 
-      // Tension rises with valid activation & forward rotary drag, relaxing gently when idle
+      // Tension rises with valid activation & forward rotary drag, dropping to 0 if spool is empty
       const dragTensionBoost = this.isValidWinding ? Math.min(0.2, dragStep * 0.45) : 0;
-      const desiredTension = clamp(
-        this.targetTension + dragTensionBoost,
-        0,
-        this.bobbinCfg.MAX_TENSION
-      );
+      const desiredTension = this.threadSpool.isEmpty()
+        ? 0
+        : clamp(this.targetTension + dragTensionBoost, 0, this.bobbinCfg.MAX_TENSION);
       const tensionRate = this.isValidWinding ? 7.5 : 3.2;
       this.threadTension += (desiredTension - this.threadTension) * Math.min(1, dt * tensionRate);
       this.threadTension = clamp(this.threadTension, 0, 1);
 
-      const targetVelocity = this.isValidWinding
-        ? this.bobbinCfg.INTERACT_ANGULAR_VELOCITY
-        : this.bobbinCfg.BASE_ANGULAR_VELOCITY;
+      const targetVelocity = this.threadSpool.isEmpty()
+        ? 0
+        : this.isValidWinding
+          ? this.bobbinCfg.INTERACT_ANGULAR_VELOCITY
+          : this.bobbinCfg.BASE_ANGULAR_VELOCITY;
 
       for (const node of this.nodes) {
         const isHovered = this.hoveredNodeId === node.id;
@@ -559,43 +608,69 @@
         node.rotation += node.angularVelocity * dt + validDragRotation;
       }
 
-      // Advance animated thread wrapping and SeamPatternSystem ONLY on valid activations
-      if (this.isValidWinding && this.activeNodeId) {
+      let drainedThisFrame = false;
+
+      // Advance animated thread wrapping, SeamPatternSystem, and spool depletion ONLY on valid activations
+      if (this.isValidWinding && this.activeNodeId && this.threadSpool.canWind()) {
         const activeNode = this._getNodeById(this.activeNodeId);
         if (activeNode) {
           const wrapDelta =
             this.bobbinCfg.WRAP_SPEED * dt + (dragStep > 0 ? dragStep / (Math.PI * 2) : 0);
 
-          const nextWrap = activeNode.wrapProgress + wrapDelta;
+          const drainResult = this.threadSpool.consume(
+            wrapDelta * this.threadSpool.consumptionPerWrap
+          );
+          drainedThisFrame = drainResult.consumed > 0;
 
-          if (nextWrap >= 1) {
+          if (drainedThisFrame && Math.random() < 0.35) {
+            this.threadSpool.emitDrainSpark(
+              activeNode.x,
+              activeNode.y,
+              this._getEffectiveWindingRadius(activeNode)
+            );
+          }
+
+          if (drainResult.empty) {
             activeNode.wrapProgress = 0;
-            activeNode.completedWraps += 1;
-            activeNode.wrapFlash = 1;
-            this.totalValidWraps += 1;
-
-            const stepResult = this.seamPattern.recordStep(activeNode.id);
-            this.expectedNodeId = stepResult.nextExpectedNodeId;
             this.windingProgress = this.seamPattern.getProgress(0);
-
-            if (stepResult.patternComplete) {
-              this.completedCycles += 1;
+            if (drainResult.justEmptied) {
+              this._triggerInvalidSequence(activeNode.id, 'SPOOL EMPTY');
             }
-
-            // Require a deliberate switch or fresh press before starting the next section
-            this._awaitingNodeSwitch = true;
             this._syncInteractionState();
           } else {
-            activeNode.wrapProgress = nextWrap;
-            this.windingProgress = this.seamPattern.getProgress(nextWrap);
+            const nextWrap = activeNode.wrapProgress + wrapDelta;
+
+            if (nextWrap >= 1) {
+              activeNode.wrapProgress = 0;
+              activeNode.completedWraps += 1;
+              activeNode.wrapFlash = 1;
+              this.totalValidWraps += 1;
+
+              const stepResult = this.seamPattern.recordStep(activeNode.id);
+              this.expectedNodeId = stepResult.nextExpectedNodeId;
+              this.windingProgress = this.seamPattern.getProgress(0);
+
+              if (stepResult.patternComplete) {
+                this.completedCycles += 1;
+              }
+
+              // Require a deliberate switch or fresh press before starting the next section
+              this._awaitingNodeSwitch = true;
+              this._syncInteractionState();
+            } else {
+              activeNode.wrapProgress = nextWrap;
+              this.windingProgress = this.seamPattern.getProgress(nextWrap);
+            }
           }
         }
       } else {
         this.windingProgress = this.seamPattern.getProgress(0);
       }
 
+      this.threadSpool.update(dt, drainedThisFrame);
+
       // Visual flow along connecting thread filaments & cumulative mechanical rotation
-      const flowSpeed = this.isValidWinding ? 0.95 : 0.14;
+      const flowSpeed = this.threadSpool.isEmpty() ? 0 : this.isValidWinding ? 0.95 : 0.14;
       this._threadFlowPhase = (this._threadFlowPhase + flowSpeed * dt) % 1;
       const meanDeltaRotation =
         ((this.nodes[0].angularVelocity + this.nodes[1].angularVelocity) * 0.5) * dt +
@@ -605,7 +680,7 @@
 
     /**
      * Renders gauges, target seam pattern strip, mounting brackets, thread paths,
-     * rotating & wrapping bobbin nodes, and unobtrusive controls legend.
+     * rotating & depleting bobbin nodes, and unobtrusive controls legend.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
@@ -618,11 +693,12 @@
       this._drawThreadPaths(ctx, nodeA, nodeB, elapsed);
       this._drawBobbinNode(ctx, nodeA, elapsed);
       this._drawBobbinNode(ctx, nodeB, elapsed);
+      this.threadSpool.renderParticles(ctx);
       this._drawControlHint(ctx);
     }
 
     /**
-     * Displays live Thread Tension and Winding Progress meters in the upper workbay.
+     * Displays live Thread Tension, Thread Spool supply/status, and Winding Progress meters.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
@@ -639,21 +715,23 @@
       EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, panelX, panelY, panelW, panelH, 7);
       ctx.fillStyle = 'rgba(18, 11, 9, 0.85)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(216, 155, 75, 0.24)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle =
+        this.threadSpool.emptyAlertTimer > 0
+          ? 'rgba(255, 86, 58, 0.75)'
+          : 'rgba(216, 155, 75, 0.24)';
+      ctx.lineWidth = this.threadSpool.emptyAlertTimer > 0 ? 1.6 : 1.2;
       ctx.stroke();
 
-      // Left meter: Thread Tension with optimal ember zone
-      const tensionX = panelX + 18;
-      const meterW = 240;
+      const meterW = 158;
+      const gap = 19;
+      const startX = panelX + 18;
+      const labelY = panelY + 15;
       const barY = panelY + 31;
       const barH = 11;
 
-      this._drawTensionMeter(ctx, tensionX, panelY + 15, barY, meterW, barH, elapsed);
-
-      // Right meter: Seam pattern completion progress across valid activations
-      const progressX = panelX + panelW - meterW - 18;
-      this._drawProgressMeter(ctx, progressX, panelY + 15, barY, meterW, barH);
+      this._drawTensionMeter(ctx, startX, labelY, barY, meterW, barH, elapsed);
+      this._drawSpoolMeter(ctx, startX + meterW + gap, labelY, barY, meterW, barH, elapsed);
+      this._drawProgressMeter(ctx, startX + (meterW + gap) * 2, labelY, barY, meterW, barH);
 
       ctx.restore();
     }
@@ -673,25 +751,27 @@
       const optMax = this.bobbinCfg.OPTIMAL_TENSION_MAX;
       const tension = this.threadTension;
 
-      let statusLabel = 'SLACK';
+      let statusLabel = this.threadSpool.isEmpty() ? 'NONE' : 'SLACK';
       let statusColor = this.palette.ashText;
-      if (tension >= optMin && tension <= optMax) {
-        statusLabel = 'TAUT · OPTIMAL';
-        statusColor = this.palette.emberCore;
-      } else if (tension > optMax) {
-        statusLabel = 'HIGH TENSION';
-        statusColor = this.palette.emberHot;
+      if (!this.threadSpool.isEmpty()) {
+        if (tension >= optMin && tension <= optMax) {
+          statusLabel = 'TAUT';
+          statusColor = this.palette.emberCore;
+        } else if (tension > optMax) {
+          statusLabel = 'HIGH';
+          statusColor = this.palette.emberHot;
+        }
       }
 
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = this.palette.ashText;
-      ctx.fillText('THREAD TENSION', x, labelY);
+      ctx.fillText('TENSION', x, labelY);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = statusColor;
-      ctx.fillText(`${statusLabel} (${Math.round(tension * 100)}%)`, x + w, labelY);
+      ctx.fillText(`${statusLabel} ${Math.round(tension * 100)}%`, x + w, labelY);
 
       // Track background
       ctx.fillStyle = '#120b09';
@@ -722,6 +802,78 @@
     }
 
     /**
+     * Draws the Thread Spool remaining supply meter, quantity readout, and status.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} x
+     * @param {number} labelY
+     * @param {number} barY
+     * @param {number} w
+     * @param {number} h
+     * @param {number} elapsed
+     */
+    _drawSpoolMeter(ctx, x, labelY, barY, w, h, elapsed) {
+      const spool = this.threadSpool;
+      const status = spool.getStatus();
+      const visualRatio = spool.getVisualRatio();
+      const remDisplay = Math.ceil(spool.remainingThread);
+      const maxDisplay = Math.round(spool.maxCapacity);
+
+      let statusColor = this.palette.goldTrim;
+      if (status === 'EMPTY') {
+        statusColor = '#ff5f42';
+      } else if (status === 'LOW') {
+        const lowPulse = 0.65 + 0.35 * Math.sin(elapsed * 7);
+        statusColor = `rgba(255, 118, 56, ${lowPulse.toFixed(3)})`;
+      } else if (status === 'ACTIVE') {
+        statusColor = this.palette.emberCore;
+      }
+
+      ctx.font = `600 10px ${this.fonts.UI}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = statusColor;
+      ctx.fillText(`SPOOL · ${status}`, x, labelY);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = spool.isEmpty() ? '#ff7256' : this.palette.ivoryText;
+      ctx.fillText(`${remDisplay}/${maxDisplay}`, x + w, labelY);
+
+      // Track background
+      ctx.fillStyle = '#120b09';
+      ctx.fillRect(x, barY, w, h);
+
+      // Depleting spool fill bar
+      const fillW = Math.max(0, Math.min(w, w * visualRatio));
+      if (fillW > 2) {
+        const spoolGrad = ctx.createLinearGradient(x, barY, x + w, barY);
+        if (spool.isLow()) {
+          spoolGrad.addColorStop(0, '#8e1c0a');
+          spoolGrad.addColorStop(1, '#ff6e24');
+        } else {
+          spoolGrad.addColorStop(0, '#b54c12');
+          spoolGrad.addColorStop(0.6, '#ff9c2a');
+          spoolGrad.addColorStop(1, '#ffe699');
+        }
+        ctx.fillStyle = spoolGrad;
+        ctx.fillRect(x + 1, barY + 1, fillW - 2, h - 2);
+      }
+
+      // Active depletion shimmer on live fill edge
+      if (spool.isDepleting && fillW > 4) {
+        const pulse = 0.6 + 0.4 * Math.sin(elapsed * 14);
+        ctx.fillStyle = `rgba(255, 248, 212, ${pulse.toFixed(2)})`;
+        ctx.fillRect(x + fillW - 2.5, barY, 2.5, h);
+      }
+
+      ctx.strokeStyle =
+        spool.emptyAlertTimer > 0
+          ? 'rgba(255, 92, 62, 0.85)'
+          : 'rgba(185, 174, 164, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, barY, w, h);
+    }
+
+    /**
      * Draws the Winding Progress bar and valid wrap counter.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} x
@@ -739,11 +891,11 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = this.palette.ashText;
-      ctx.fillText('WINDING PROGRESS', x, labelY);
+      ctx.fillText('SEAM', x, labelY);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = this.seamPattern.isComplete() ? this.palette.emberCore : this.palette.goldTrim;
-      ctx.fillText(`SEAM ${completed}/${total} · ${pct}%`, x + w, labelY);
+      ctx.fillText(`${completed}/${total} · ${pct}%`, x + w, labelY);
 
       // Track background
       ctx.fillStyle = '#120b09';
@@ -993,13 +1145,14 @@
       const nx = -dy / dist;
       const ny = dx / dist;
 
-      const rA = nodeA.windingRadius;
-      const rB = nodeB.windingRadius;
+      const rA = this._getEffectiveWindingRadius(nodeA);
+      const rB = this._getEffectiveWindingRadius(nodeB);
+      const isSpoolEmpty = this.threadSpool.isEmpty();
 
       // Slack decreases as threadTension increases from 0 -> 1
       const slack = Math.max(0, 1 - this.threadTension);
       const vibration =
-        this.threadTension > 0.6
+        !isSpoolEmpty && this.threadTension > 0.6
           ? Math.sin(elapsed * 42) * (this.threadTension - 0.6) * 2.2
           : 0;
 
@@ -1027,6 +1180,19 @@
       for (const path of paths) {
         const ctrlX = (path.ax + path.bx) * 0.5;
         const ctrlY = (path.ay + path.by) * 0.5 + path.sag;
+
+        if (isSpoolEmpty) {
+          // Cooled ash-gray slack filament when spool supply is exhausted
+          ctx.strokeStyle = 'rgba(110, 82, 74, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(path.ax, path.ay);
+          ctx.quadraticCurveTo(ctrlX, ctrlY, path.bx, path.by);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          continue;
+        }
 
         // Outer ember glow halo scaled by tension
         ctx.save();
@@ -1175,31 +1341,53 @@
         ctx.stroke();
       }
 
-      // Glowing wound ember coil ring around the spool (constant fullness, no depletion)
-      ctx.save();
-      const coilGrad = ctx.createRadialGradient(0, 0, coreRadius, 0, 0, windingRadius + 4);
-      coilGrad.addColorStop(0, '#9e2608');
-      coilGrad.addColorStop(0.55, activeAmount > 0.3 ? '#ff9836' : '#ff7d20');
-      coilGrad.addColorStop(0.85, activeAmount > 0.3 ? '#ffe89e' : '#ffcf6e');
-      coilGrad.addColorStop(1, '#d8450c');
-      ctx.fillStyle = coilGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, windingRadius, 0, Math.PI * 2);
-      ctx.fill();
+      // Wound ember coil shrinking smoothly with remaining spool supply
+      const spoolRatio = this.threadSpool.getVisualRatio();
+      const effectiveRadius = this._getEffectiveWindingRadius(node);
 
-      // Concentric glowing filament wrap lines
-      ctx.strokeStyle = `rgba(255, 240, 190, ${((0.55 + activeAmount * 0.35) * pulse).toFixed(3)})`;
-      ctx.lineWidth = 1.2;
-      for (let wr = coreRadius + 4; wr < windingRadius - 1; wr += 4.5) {
+      if (spoolRatio > 0.01) {
+        ctx.save();
+        const coilGrad = ctx.createRadialGradient(0, 0, coreRadius, 0, 0, effectiveRadius + 4);
+        coilGrad.addColorStop(0, '#9e2608');
+        coilGrad.addColorStop(0.55, activeAmount > 0.3 ? '#ff9836' : '#ff7d20');
+        coilGrad.addColorStop(0.85, activeAmount > 0.3 ? '#ffe89e' : '#ffcf6e');
+        coilGrad.addColorStop(1, '#d8450c');
+        ctx.fillStyle = coilGrad;
         ctx.beginPath();
-        ctx.arc(0, 0, wr, 0, Math.PI * 2);
+        ctx.arc(0, 0, effectiveRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Concentric glowing filament wrap lines scaling with remaining supply
+        ctx.strokeStyle = `rgba(255, 240, 190, ${((0.55 + activeAmount * 0.35) * pulse).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        for (let wr = coreRadius + 3; wr < effectiveRadius - 0.5; wr += 4) {
+          ctx.beginPath();
+          ctx.arc(0, 0, wr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Subtle animated drain shimmer ring around coil perimeter during depletion
+        if (this.threadSpool.isDepleting) {
+          const drainAlpha = 0.35 + 0.3 * Math.sin(elapsed * 16);
+          ctx.strokeStyle = `rgba(255, 232, 165, ${drainAlpha.toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, effectiveRadius + 0.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        // Bare dark iron core rim when spool is empty
+        ctx.strokeStyle = 'rgba(130, 72, 58, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, coreRadius + 1.5, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.restore();
 
       // Animated live thread wrap sweeping around the node during a valid wrap pass
-      if (wrapProgress > 0.01) {
-        this._drawWrapAnimation(ctx, node);
+      if (wrapProgress > 0.01 && spoolRatio > 0.01) {
+        this._drawWrapAnimation(ctx, node, effectiveRadius);
       }
 
       // Rotating forged-iron bobbin wheel (outer flange, spokes, notches)
@@ -1317,11 +1505,12 @@
      * Draws the animated glowing thread wrap arc sweeping around a node as it winds.
      * @param {CanvasRenderingContext2D} ctx
      * @param {object} node
+     * @param {number} [coilRadius]
      */
-    _drawWrapAnimation(ctx, node) {
+    _drawWrapAnimation(ctx, node, coilRadius = node.windingRadius) {
       const startAngle = -Math.PI * 0.5;
       const endAngle = startAngle + node.wrapProgress * Math.PI * 2;
-      const wrapRadius = node.windingRadius + 3.5;
+      const wrapRadius = coilRadius + 3.5;
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
