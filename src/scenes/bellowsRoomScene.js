@@ -24,7 +24,11 @@
       this.onReturnHome = onReturnHome;
 
       this.environment = new EmberBobbin.BellowsRoomEnvironment(config);
-      this.bobbin = new EmberBobbin.CinderHearthBobbin(config);
+      this.conveyorSystem = new EmberBobbin.ConveyorSystem(config, { level: 1 });
+      this.bobbin = new EmberBobbin.CinderHearthBobbin(config, {
+        level: 1,
+        onValidActivation: () => this.conveyorSystem.registerActivation(),
+      });
 
       // Compact forged Home button docked cleanly in the upper-right girder
       this.homeButton = new EmberBobbin.ForgeButton({
@@ -37,6 +41,7 @@
 
     onEnter() {
       this.homeButton.reset();
+      this.conveyorSystem.reset();
       this.bobbin.reset();
     }
 
@@ -57,6 +62,7 @@
     update(dt, elapsed) {
       this.homeButton.update(dt);
       this.environment.update(dt, elapsed);
+      this.conveyorSystem.update(dt);
       this.bobbin.update(dt);
     }
 
@@ -130,6 +136,7 @@
       this.environment.renderBackdrop(ctx, elapsed);
       this.emberSystem.renderBackground(ctx, elapsed, 0.42);
       this.environment.renderRoom(ctx, elapsed);
+      this.conveyorSystem.render(ctx, elapsed);
       this.bobbin.render(ctx, elapsed);
       this.emberSystem.renderForeground(ctx, elapsed, 0.34);
 

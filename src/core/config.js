@@ -116,6 +116,77 @@
       }),
     }),
 
+    CONVEYOR: Object.freeze({
+      REVERSAL_INTERVAL: 3,
+      COMPONENT_TYPES: Object.freeze(['spool-bit', 'shuttle', 'ember-eyelet']),
+      TRACK_TEMPLATES: Object.freeze({
+        upper: Object.freeze({
+          id: 'upper',
+          x: 382,
+          y: 264,
+          width: 516,
+          height: 22,
+          direction: 'right',
+        }),
+        lower: Object.freeze({
+          id: 'lower',
+          x: 382,
+          y: 478,
+          width: 516,
+          height: 22,
+          direction: 'left',
+        }),
+        left: Object.freeze({
+          id: 'left',
+          x: 350,
+          y: 264,
+          width: 22,
+          height: 236,
+          direction: 'up',
+        }),
+        right: Object.freeze({
+          id: 'right',
+          x: 908,
+          y: 264,
+          width: 22,
+          height: 236,
+          direction: 'down',
+        }),
+      }),
+      LEVEL_SETTINGS: Object.freeze({
+        1: Object.freeze({
+          tracks: Object.freeze(['upper', 'lower']),
+          speed: 58,
+          componentsPerTrack: 2,
+          reversalInterval: 3,
+        }),
+        2: Object.freeze({
+          tracks: Object.freeze(['upper', 'lower', 'left']),
+          speed: 68,
+          componentsPerTrack: 2,
+          reversalInterval: 3,
+        }),
+        3: Object.freeze({
+          tracks: Object.freeze(['upper', 'right', 'lower', 'left']),
+          speed: 76,
+          componentsPerTrack: 3,
+          reversalInterval: 3,
+        }),
+        4: Object.freeze({
+          tracks: Object.freeze(['upper', 'right', 'lower', 'left']),
+          speed: 86,
+          componentsPerTrack: 3,
+          reversalInterval: 3,
+        }),
+        5: Object.freeze({
+          tracks: Object.freeze(['upper', 'right', 'lower', 'left']),
+          speed: 98,
+          componentsPerTrack: 4,
+          reversalInterval: 3,
+        }),
+      }),
+    }),
+
     FONTS: Object.freeze({
       DISPLAY: '"Cinzel", Georgia, "Times New Roman", serif',
       UI: '"Inter", system-ui, -apple-system, sans-serif',

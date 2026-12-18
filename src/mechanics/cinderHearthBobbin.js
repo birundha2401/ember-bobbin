@@ -61,6 +61,9 @@
           overrides: options.tensionOverrides,
         });
 
+      this.onValidActivation =
+        typeof options.onValidActivation === 'function' ? options.onValidActivation : null;
+
       // Core thread-winding state variables
       this.threadTension = this.tensionSystem.tension;
       this.targetTension = this.tensionSystem.settings.baseTension;
@@ -705,6 +708,10 @@
 
               if (stepResult.patternComplete) {
                 this.completedCycles += 1;
+              }
+
+              if (this.onValidActivation) {
+                this.onValidActivation(stepResult);
               }
 
               // Require a deliberate switch or fresh press before starting the next section
