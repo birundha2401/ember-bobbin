@@ -24,6 +24,7 @@
       this.onReturnHome = onReturnHome;
 
       this.environment = new EmberBobbin.BellowsRoomEnvironment(config);
+      this.bobbin = new EmberBobbin.CinderHearthBobbin(config);
 
       // Compact forged Home button docked cleanly in the upper-right girder
       this.homeButton = new EmberBobbin.ForgeButton({
@@ -36,14 +37,17 @@
 
     onEnter() {
       this.homeButton.reset();
+      this.bobbin.reset();
     }
 
     onExit() {
       this.homeButton.cancelInput();
+      this.bobbin.cancelInput();
     }
 
     onCancelInput() {
       this.homeButton.cancelInput();
+      this.bobbin.cancelInput();
     }
 
     /**
@@ -53,6 +57,7 @@
     update(dt, elapsed) {
       this.homeButton.update(dt);
       this.environment.update(dt, elapsed);
+      this.bobbin.update(dt);
     }
 
     /**
@@ -61,7 +66,17 @@
      * @returns {string}
      */
     onPointerMove(x, y) {
-      return this.homeButton.onPointerMove(x, y);
+      if (this.bobbin.isInteracting) {
+        return this.bobbin.onPointerMove(x, y);
+      }
+
+      const buttonCursor = this.homeButton.onPointerMove(x, y);
+      if (buttonCursor !== 'default') {
+        this.bobbin.onPointerMove(-1, -1);
+        return buttonCursor;
+      }
+
+      return this.bobbin.onPointerMove(x, y);
     }
 
     /**
@@ -69,7 +84,8 @@
      * @param {number} y
      */
     onPointerDown(x, y) {
-      this.homeButton.onPointerDown(x, y);
+      if (this.homeButton.onPointerDown(x, y)) return;
+      this.bobbin.onPointerDown(x, y);
     }
 
     /**
@@ -78,6 +94,7 @@
      */
     onPointerUp(x, y) {
       this.homeButton.onPointerUp(x, y);
+      this.bobbin.onPointerUp(x, y);
     }
 
     /**
@@ -103,6 +120,7 @@
       this.environment.renderBackdrop(ctx, elapsed);
       this.emberSystem.renderBackground(ctx, elapsed, 0.42);
       this.environment.renderRoom(ctx, elapsed);
+      this.bobbin.render(ctx, elapsed);
       this.emberSystem.renderForeground(ctx, elapsed, 0.34);
 
       this.homeButton.render(ctx, elapsed, this.palette, this.fonts);

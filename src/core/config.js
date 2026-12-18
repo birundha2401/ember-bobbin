@@ -21,6 +21,21 @@
       height: 456,
     }),
 
+    BOBBIN: Object.freeze({
+      NODE_A_OFFSET_X: -162,
+      NODE_B_OFFSET_X: 162,
+      NODE_OFFSET_Y: 0,
+      OUTER_RADIUS: 48,
+      WINDING_RADIUS: 31,
+      CORE_RADIUS: 18,
+      HIT_RADIUS: 58,
+      BASE_ANGULAR_VELOCITY: 0.85,
+      INTERACT_ANGULAR_VELOCITY: 2.6,
+      BASE_TENSION: 0.35,
+      INTERACT_TENSION: 0.78,
+      WINDING_RATE: 0.18,
+    }),
+
     FONTS: Object.freeze({
       DISPLAY: '"Cinzel", Georgia, "Times New Roman", serif',
       UI: '"Inter", system-ui, -apple-system, sans-serif',
