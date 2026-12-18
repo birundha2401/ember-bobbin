@@ -1,0 +1,58 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --forge-bg-outer: #070505;
+  --forge-bg-inner: #140b08;
+  --forge-ember-glow: rgba(255, 102, 26, 0.14);
+  --forge-text: #f3e6d8;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--forge-bg-outer);
+  color: var(--forge-text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.forge-viewport {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 78%, var(--forge-ember-glow) 0%, transparent 55%),
+    radial-gradient(circle at 50% 50%, var(--forge-bg-inner) 0%, var(--forge-bg-outer) 100%);
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  touch-action: none;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.85),
+    0 0 60px rgba(255, 90, 20, 0.08);
+  border-radius: 4px;
+}
+
+.noscript-notice {
+  position: absolute;
+  padding: 1rem 1.5rem;
+  border: 1px solid #593322;
+  background: #140c09;
+  color: #f3e6d8;
+  border-radius: 6px;
+}

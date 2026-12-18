@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ember Bobbin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <main id="app" class="forge-viewport" aria-label="Ember Bobbin Game Viewport">
+    <canvas id="game-canvas" aria-label="Ember Bobbin Canvas"></canvas>
+    <noscript>
+      <p class="noscript-notice">JavaScript is required to run Ember Bobbin.</p>
+    </noscript>
+  </main>
+
+  <script defer src="src/core/config.js"></script>
+  <script defer src="src/core/gameState.js"></script>
+  <script defer src="src/core/canvasManager.js"></script>
+  <script defer src="src/effects/emberSystem.js"></script>
+  <script defer src="src/scenes/forgePrimitives.js"></script>
+  <script defer src="src/scenes/homeScene.js"></script>
+  <script defer src="src/scenes/forgeReadyScene.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
+</html>
