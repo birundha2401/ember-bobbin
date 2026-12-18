@@ -20,27 +20,27 @@
     }),
     3: Object.freeze({
       level: 3,
-      name: 'TWIN HEARTH HEM',
-      sequence: Object.freeze(['cinder', 'hearth', 'bellows', 'hearth', 'cinder', 'bellows', 'hearth', 'cinder']),
+      name: 'CROSSWIND WEAVE',
+      sequence: Object.freeze(['cinder', 'hearth', 'bellows', 'hearth', 'cinder', 'bellows', 'cinder', 'hearth']),
     }),
     4: Object.freeze({
       level: 4,
-      name: 'EMBER HERRINGBONE',
-      sequence: Object.freeze(['cinder', 'cinder', 'bellows', 'hearth', 'bellows', 'cinder', 'hearth', 'hearth', 'bellows']),
+      name: 'QUENCHED QUAD LOCK',
+      sequence: Object.freeze(['cinder', 'bellows', 'hearth', 'anvil', 'cinder', 'anvil', 'bellows', 'hearth', 'anvil']),
     }),
     5: Object.freeze({
       level: 5,
-      name: 'MASTER FORGE BRAID',
+      name: 'MASTER HEARTH BRAID',
       sequence: Object.freeze([
         'cinder',
+        'anvil',
         'bellows',
         'hearth',
+        'bellows',
+        'anvil',
         'cinder',
-        'bellows',
-        'bellows',
         'hearth',
-        'cinder',
-        'hearth',
+        'anvil',
         'bellows',
       ]),
     }),
@@ -50,6 +50,7 @@
     cinder: Object.freeze({ shortCode: '1', label: 'CINDER', tileLabel: '1·C' }),
     hearth: Object.freeze({ shortCode: '2', label: 'HEARTH', tileLabel: '2·H' }),
     bellows: Object.freeze({ shortCode: '3', label: 'BELLOWS', tileLabel: '3·B' }),
+    anvil: Object.freeze({ shortCode: '4', label: 'ANVIL', tileLabel: '4·A' }),
   });
 
   /**

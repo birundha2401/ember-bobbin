@@ -24,7 +24,13 @@
         [GameStates.HOME]: new EmberBobbin.HomeScene({
           config,
           emberSystem: this.emberSystem,
-          onStartGame: () => this.stateManager.transitionTo(GameStates.PLAYING),
+          onStartGame: (selectedLevel = 1) => {
+            const playingScene = this.scenes[GameStates.PLAYING];
+            if (playingScene && typeof playingScene.setStartingLevel === 'function') {
+              playingScene.setStartingLevel(selectedLevel);
+            }
+            return this.stateManager.transitionTo(GameStates.PLAYING);
+          },
         }),
         [GameStates.PLAYING]: new EmberBobbin.BellowsRoomScene({
           config,

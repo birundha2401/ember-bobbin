@@ -12,7 +12,7 @@
      * @param {{
      *   config: object,
      *   emberSystem: object,
-     *   onStartGame: () => boolean | void
+     *   onStartGame: (level?: number) => boolean | void
      * }} deps
      */
     constructor({ config, emberSystem, onStartGame }) {
@@ -22,13 +22,46 @@
       this.emberSystem = emberSystem;
       this.onStartGame = onStartGame;
 
+      this.selectedLevel = 1;
+
       const cx = config.LOGICAL_WIDTH * 0.5;
       this.startButton = new EmberBobbin.ForgeButton({
-        bounds: { x: cx - 150, y: 500, width: 300, height: 68 },
+        bounds: { x: cx - 150, y: 492, width: 300, height: 64 },
         label: 'START GAME',
         variant: 'primary',
         onClick: () => this._triggerStart(),
       });
+
+      const btnW = 104;
+      const btnH = 32;
+      const gap = 10;
+      const totalW = btnW * 5 + gap * 4;
+      const startX = cx - totalW * 0.5;
+      this.levelButtons = [1, 2, 3, 4, 5].map((lvl, index) => {
+        const btn = new EmberBobbin.ForgeButton({
+          bounds: { x: startX + index * (btnW + gap), y: 576, width: btnW, height: btnH },
+          label: `LVL ${lvl}`,
+          variant: 'secondary',
+          onClick: () => {
+            this.selectLevel(lvl);
+            return false;
+          },
+        });
+        btn.level = lvl;
+        return btn;
+      });
+    }
+
+    /**
+     * Selects a starting level (1..5) from the Home Screen.
+     * @param {number} level
+     */
+    selectLevel(level) {
+      const clamped = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+      this.selectedLevel = clamped;
+      for (const btn of this.levelButtons) {
+        btn.locked = false;
+      }
     }
 
     /**
@@ -36,6 +69,9 @@
      */
     onEnter() {
       this.startButton.reset();
+      for (const btn of this.levelButtons) {
+        btn.reset();
+      }
     }
 
     /**
@@ -43,6 +79,9 @@
      */
     onExit() {
       this.startButton.cancelInput();
+      for (const btn of this.levelButtons) {
+        btn.cancelInput();
+      }
     }
 
     /**
@@ -50,6 +89,9 @@
      */
     onCancelInput() {
       this.startButton.cancelInput();
+      for (const btn of this.levelButtons) {
+        btn.cancelInput();
+      }
     }
 
     /**
@@ -58,6 +100,9 @@
      */
     update(dt) {
       this.startButton.update(dt);
+      for (const btn of this.levelButtons) {
+        btn.update(dt);
+      }
     }
 
     /**
@@ -67,7 +112,14 @@
      * @returns {string} Desired CSS cursor.
      */
     onPointerMove(x, y) {
-      return this.startButton.onPointerMove(x, y);
+      let cursor = this.startButton.onPointerMove(x, y);
+      for (const btn of this.levelButtons) {
+        const btnCursor = btn.onPointerMove(x, y);
+        if (cursor === 'default' && btnCursor !== 'default') {
+          cursor = btnCursor;
+        }
+      }
+      return cursor;
     }
 
     /**
@@ -76,7 +128,10 @@
      * @param {number} y
      */
     onPointerDown(x, y) {
-      this.startButton.onPointerDown(x, y);
+      if (this.startButton.onPointerDown(x, y)) return;
+      for (const btn of this.levelButtons) {
+        if (btn.onPointerDown(x, y)) return;
+      }
     }
 
     /**
@@ -86,6 +141,9 @@
      */
     onPointerUp(x, y) {
       this.startButton.onPointerUp(x, y);
+      for (const btn of this.levelButtons) {
+        btn.onPointerUp(x, y);
+      }
     }
 
     /**
@@ -94,6 +152,11 @@
      */
     onKeyDown(event) {
       if (event.repeat) return;
+      if (event.key >= '1' && event.key <= '5') {
+        event.preventDefault();
+        this.selectLevel(Number(event.key));
+        return;
+      }
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         this.startButton.activate();
@@ -105,7 +168,7 @@
      * @returns {boolean} True if transition started.
      */
     _triggerStart() {
-      const started = this.onStartGame() !== false;
+      const started = this.onStartGame(this.selectedLevel) !== false;
       if (!started) return false;
 
       const { x, y, width, height } = this.startButton.bounds;
@@ -125,15 +188,52 @@
       primitives.drawForgeBackdrop(ctx, w, h, elapsed, this.palette);
       this.emberSystem.renderBackground(ctx, elapsed);
 
-      this._drawBlacksmithCrest(ctx, w * 0.5, 198, elapsed);
-      this._drawTitleBlock(ctx, w * 0.5, 368, elapsed);
+      this._drawBlacksmithCrest(ctx, w * 0.5, 194, elapsed);
+      this._drawTitleBlock(ctx, w * 0.5, 362, elapsed);
 
       this.startButton.render(ctx, elapsed, this.palette, this.fonts);
+      this._drawLevelSelector(ctx, w * 0.5, elapsed, primitives);
 
-      this._drawFooterNote(ctx, w * 0.5, 650);
+      this._drawFooterNote(ctx, w * 0.5, 658);
 
       this.emberSystem.renderForeground(ctx, elapsed);
       primitives.drawForgedFrame(ctx, w, h, this.palette);
+    }
+
+    /**
+     * Renders the 5-level selector strip and active level brief.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} cx
+     * @param {number} elapsed
+     * @param {object} primitives
+     */
+    _drawLevelSelector(ctx, cx, elapsed, primitives) {
+      for (const btn of this.levelButtons) {
+        btn.render(ctx, elapsed, this.palette, this.fonts);
+        if (btn.level === this.selectedLevel) {
+          const { x, y, width, height } = btn.bounds;
+          ctx.save();
+          primitives.traceChamferedRect(ctx, x - 2, y - 2, width + 4, height + 4, 9);
+          ctx.strokeStyle = this.palette.emberHot;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = this.palette.emberCore;
+          ctx.beginPath();
+          ctx.arc(x + 12, y + height * 0.5, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      const meta = this.config.LEVELS[this.selectedLevel] || this.config.LEVELS[1];
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 12px ${this.fonts.UI}`;
+      ctx.fillStyle = this.palette.goldTrim;
+      ctx.fillText(`LEVEL ${meta.id}: ${meta.title}  ·  ${meta.subtitle}`, cx, 628);
+      ctx.restore();
     }
 
     /**
@@ -395,7 +495,7 @@
       ctx.textBaseline = 'middle';
       ctx.font = `500 12px ${this.fonts.UI}`;
       ctx.fillStyle = 'rgba(196, 180, 165, 0.55)';
-      ctx.fillText('CLICK START GAME OR PRESS ENTER', cx, y);
+      ctx.fillText('CLICK START GAME OR PRESS ENTER  ·  KEYS 1–5 SELECT LEVEL', cx, y);
       ctx.restore();
     }
   }

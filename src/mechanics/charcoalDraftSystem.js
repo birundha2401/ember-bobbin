@@ -135,11 +135,17 @@
       const pa = this.playableArea;
       const radius = spec.radius || this.settings.radius || 52;
       const speed = this.settings.speed || 48;
-      const fromLeft = typeof spec.vx === 'number' ? spec.vx >= 0 : this._nextId % 2 === 1;
+      const isUnpredictable = Boolean(this.settings.unpredictable);
+      const fromLeft =
+        typeof spec.vx === 'number'
+          ? spec.vx >= 0
+          : isUnpredictable
+            ? Math.random() < 0.5
+            : this._nextId % 2 === 1;
 
       const minY = pa.y + 180;
       const maxY = pa.y + pa.height - 115;
-      const laneFraction = ((this._nextId * 0.37) % 1);
+      const laneFraction = isUnpredictable ? Math.random() : (this._nextId * 0.37) % 1;
       const y = typeof spec.y === 'number' ? spec.y : minY + laneFraction * (maxY - minY);
       const x =
         typeof spec.x === 'number'
@@ -148,7 +154,9 @@
             ? pa.x + radius + 8
             : pa.x + pa.width - radius - 8;
 
-      const angleOffset = ((this._nextId % 3) - 1) * 0.22;
+      const angleOffset = isUnpredictable
+        ? (Math.random() - 0.5) * 1.15
+        : ((this._nextId % 3) - 1) * 0.22;
       const vx = typeof spec.vx === 'number' ? spec.vx : (fromLeft ? 1 : -1) * speed * Math.cos(angleOffset);
       const vy = typeof spec.vy === 'number' ? spec.vy : speed * Math.sin(angleOffset);
 
@@ -165,6 +173,8 @@
         maxLife: this.settings.draftLifetime || 8.0,
         opacity: spec.phase === 'active' ? 1 : 0.35,
         swirlAngle: Math.random() * Math.PI * 2,
+        gustTimer: isUnpredictable ? 0.75 + Math.random() * 0.9 : 0,
+        gustShifts: 0,
         colliding: false,
       };
 
@@ -349,6 +359,20 @@
             d.opacity = clamp(d.life / 0.8, 0, 1);
           } else {
             d.opacity = 1;
+          }
+        }
+
+        // Unpredictable charcoal drafts veer erratically on gust intervals (Levels 4 & 5)
+        if (this.settings.unpredictable && d.phase === 'active') {
+          d.gustTimer -= dt;
+          if (d.gustTimer <= 0) {
+            d.gustTimer = 0.75 + Math.random() * 0.95;
+            d.gustShifts += 1;
+            const currentAngle = Math.atan2(d.vy, d.vx);
+            const deltaAngle = (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.15);
+            const nextSpeed = (this.settings.speed || 64) * (0.85 + Math.random() * 0.45);
+            d.vx = Math.cos(currentAngle + deltaAngle) * nextSpeed;
+            d.vy = Math.sin(currentAngle + deltaAngle) * nextSpeed;
           }
         }
 

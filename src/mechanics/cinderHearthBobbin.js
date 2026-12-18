@@ -98,8 +98,9 @@
      * @returns {Array<object>}
      */
     _buildNodesForLevel(level) {
-      const layoutKey = level >= 2 ? 2 : 1;
-      const layout = this.bobbinCfg.LEVEL_LAYOUTS && this.bobbinCfg.LEVEL_LAYOUTS[layoutKey];
+      const clamped = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+      const layouts = this.bobbinCfg.LEVEL_LAYOUTS || {};
+      const layout = layouts[clamped] || layouts[2] || layouts[1];
       if (Array.isArray(layout) && layout.length > 0) {
         return layout.map((spec, idx) => this._createNode(spec, idx === 0));
       }
@@ -325,6 +326,11 @@
         if (key === '3' || code === 'Digit3') {
           if (typeof event.preventDefault === 'function') event.preventDefault();
           this.selectNodeByIndex(2);
+          return true;
+        }
+        if (key === '4' || code === 'Digit4') {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          this.selectNodeByIndex(3);
           return true;
         }
         if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyA' || key === 'a' || key === 'A') {
@@ -1265,8 +1271,16 @@
           ctx.stroke();
         }
 
-        // Tile label: 1·C / 2·H / 3·B
-        const codeLabel = sec.tileLabel || (sec.nodeId === 'cinder' ? '1·C' : sec.nodeId === 'bellows' ? '3·B' : '2·H');
+        // Tile label: 1·C / 2·H / 3·B / 4·A
+        const codeLabel =
+          sec.tileLabel ||
+          (sec.nodeId === 'cinder'
+            ? '1·C'
+            : sec.nodeId === 'bellows'
+              ? '3·B'
+              : sec.nodeId === 'anvil'
+                ? '4·A'
+                : '2·H');
         ctx.font = `${isCurrent || isDone ? '700' : '600'} 10px ${this.fonts.UI}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1839,7 +1853,7 @@
      */
     _drawControlHint(ctx) {
       const { x, y, width, height } = this.playableArea;
-      const keyRange = this.nodes.length >= 3 ? '1-3' : '1-2';
+      const keyRange = `1-${this.nodes.length}`;
       ctx.save();
       ctx.font = `500 11px ${this.fonts.UI}`;
       ctx.textAlign = 'center';

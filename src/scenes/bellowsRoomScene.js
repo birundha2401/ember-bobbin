@@ -5,9 +5,8 @@
 
   /**
    * Single-screen blacksmith bellows room scene for the PLAYING state.
-   * Defaults to Level 1: The First Forge, introducing controls cleanly,
-   * running without active charcoal drafts or conveyor reversals, and
-   * detecting level completion.
+   * Supports all five progressive forge levels (Levels 1..5), starting on
+   * Level 1: The First Forge by default or any selected level from Home.
    */
   class BellowsRoomScene {
     /**
@@ -25,6 +24,7 @@
       this.onReturnHome = onReturnHome;
 
       this.currentLevel = 1;
+      this.pendingLevel = 1;
       this.levelMeta = config.LEVELS[1];
       this.levelElapsed = 0;
       this.levelCompleted = false;
@@ -75,8 +75,16 @@
         bounds: { x: 650, y: 396, width: 174, height: 44 },
         label: 'NEXT: LEVEL 2',
         variant: 'primary',
-        onClick: () => this.advanceToLevel(2),
+        onClick: () => this.advanceToLevel(Math.min(5, this.currentLevel + 1)),
       });
+    }
+
+    /**
+     * Sets the target level to load the next time this scene is entered.
+     * @param {number} level
+     */
+    setStartingLevel(level) {
+      this.pendingLevel = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
     }
 
     /**
@@ -97,6 +105,7 @@
     configureForLevel(level) {
       const clamped = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
       this.currentLevel = clamped;
+      this.pendingLevel = clamped;
       this.levelMeta = this.config.LEVELS[clamped] || this.config.LEVELS[1];
       this.levelElapsed = 0;
       this.levelCompleted = false;
@@ -105,6 +114,10 @@
       this.conveyorSystem.configureForLevel(clamped);
       this.charcoalDrafts.configureForLevel(clamped);
       this.bobbin.loadSeamPattern(clamped);
+
+      if (clamped < 5) {
+        this.nextLevelButton.label = `NEXT: LEVEL ${clamped + 1}`;
+      }
 
       this.replayButton.reset();
       this.completeHomeButton.reset();
@@ -125,7 +138,7 @@
     onEnter() {
       this.homeButton.reset();
       this.restartButton.reset();
-      this.configureForLevel(1);
+      this.configureForLevel(this.pendingLevel || 1);
       this._pointerPos = { x: -1, y: -1, inside: false };
     }
 
@@ -161,7 +174,7 @@
 
       if (this.levelCompleted) {
         this.replayButton.update(dt);
-        if (this.currentLevel === 1) {
+        if (this.currentLevel < 5) {
           this.nextLevelButton.update(dt);
         } else {
           this.completeHomeButton.update(dt);
@@ -231,7 +244,7 @@
       this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
 
       if (this.levelCompleted) {
-        const rightAction = this.currentLevel === 1 ? this.nextLevelButton : this.completeHomeButton;
+        const rightAction = this.currentLevel < 5 ? this.nextLevelButton : this.completeHomeButton;
         const c1 = this.replayButton.onPointerMove(x, y);
         const c2 = rightAction.onPointerMove(x, y);
         const c3 = this.restartButton.onPointerMove(x, y);
@@ -265,7 +278,7 @@
       if (this.restartButton.onPointerDown(x, y)) return;
 
       if (this.levelCompleted) {
-        const rightAction = this.currentLevel === 1 ? this.nextLevelButton : this.completeHomeButton;
+        const rightAction = this.currentLevel < 5 ? this.nextLevelButton : this.completeHomeButton;
         if (this.replayButton.onPointerDown(x, y)) return;
         rightAction.onPointerDown(x, y);
         return;
@@ -284,7 +297,7 @@
       this.restartButton.onPointerUp(x, y);
 
       if (this.levelCompleted) {
-        const rightAction = this.currentLevel === 1 ? this.nextLevelButton : this.completeHomeButton;
+        const rightAction = this.currentLevel < 5 ? this.nextLevelButton : this.completeHomeButton;
         this.replayButton.onPointerUp(x, y);
         rightAction.onPointerUp(x, y);
         return;
@@ -314,7 +327,11 @@
       if (this.levelCompleted) {
         if (!event.repeat && event.key === 'Enter') {
           event.preventDefault();
-          this.replayButton.activate();
+          if (this.currentLevel < 5) {
+            this.nextLevelButton.activate();
+          } else {
+            this.replayButton.activate();
+          }
         }
         return;
       }
@@ -455,7 +472,11 @@
 
       ctx.font = `600 11px ${this.fonts.UI}`;
       ctx.fillStyle = this.palette.goldTrim;
-      ctx.fillText(`LEVEL ${stats.level}  ·  SEAM PATTERN FORGED`, cx, cardY + 68);
+      const subtitle =
+        stats.level >= 5
+          ? 'ALL 5 FORGES MASTERED  ·  ULTIMATE SEAM FORGED'
+          : `LEVEL ${stats.level}  ·  SEAM PATTERN FORGED`;
+      ctx.fillText(subtitle, cx, cardY + 68);
 
       // 3-column summary stats
       const statY = cardY + 116;
@@ -479,7 +500,7 @@
       ctx.restore();
 
       this.replayButton.render(ctx, elapsed, this.palette, this.fonts);
-      if (this.currentLevel === 1) {
+      if (this.currentLevel < 5) {
         this.nextLevelButton.render(ctx, elapsed, this.palette, this.fonts);
       } else {
         this.completeHomeButton.render(ctx, elapsed, this.palette, this.fonts);
