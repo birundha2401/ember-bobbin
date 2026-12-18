@@ -60,6 +60,10 @@
         typeof options.onValidActivation === 'function' ? options.onValidActivation : null;
       this.onNodeSelect =
         typeof options.onNodeSelect === 'function' ? options.onNodeSelect : null;
+      this.onThreadSnap =
+        typeof options.onThreadSnap === 'function' ? options.onThreadSnap : null;
+      this.onInvalidAction =
+        typeof options.onInvalidAction === 'function' ? options.onInvalidAction : null;
       this.hazardPenaltyTimer = 0;
 
       // Core thread-winding state variables
@@ -417,6 +421,9 @@
       this.invalidTimer = 0.75;
       this.lastInvalidReason = reason;
       this.seamPattern.reportInvalid(nodeId, reason);
+      if (reason !== 'THREAD SNAPPED' && this.onInvalidAction) {
+        this.onInvalidAction(reason);
+      }
     }
 
     /**
@@ -600,6 +607,9 @@
             node.wrapProgress = 0;
           }
           this._triggerInvalidSequence(this.activeNodeId || this.selectedNodeId, 'THREAD SNAPPED');
+          if (this.onThreadSnap) {
+            this.onThreadSnap();
+          }
           this._syncInteractionState();
         }
       }
@@ -724,6 +734,9 @@
         }
         this.windingProgress = this.seamPattern.getProgress(0);
         this._triggerInvalidSequence(this.activeNodeId || this.selectedNodeId, 'THREAD SNAPPED');
+        if (this.onThreadSnap) {
+          this.onThreadSnap();
+        }
         this._syncInteractionState();
       } else if (tensionResult.recoveredNow) {
         if (this.lastInvalidReason === 'THREAD SNAPPED' || this.lastInvalidReason === 'RE-THREADING') {

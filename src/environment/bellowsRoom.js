@@ -41,6 +41,39 @@
       this._hearthCoals = this._buildCoalCluster(192, 304, 488, 520, 22);
       this._troughCoals = this._buildCoalCluster(360, 920, 614, 650, 58);
       this._hearthSparks = this._buildHearthSparks(26);
+      this._chimneySmoke = this._buildChimneySmoke(14);
+    }
+
+    /**
+     * Seeds smooth furnace flue & hearth smoke wisps drifting outside the workbay.
+     * @param {number} count
+     * @returns {Array<object>}
+     */
+    _buildChimneySmoke(count) {
+      const puffs = [];
+      for (let i = 0; i < count; i++) {
+        puffs.push(this._resetSmokePuff({}, true));
+      }
+      return puffs;
+    }
+
+    /**
+     * Initializes or recycles one chimney/hearth smoke puff.
+     * @param {object} puff
+     * @param {boolean} randomProgress
+     * @returns {object}
+     */
+    _resetSmokePuff(puff, randomProgress = false) {
+      puff.x = 124 + Math.random() * 44;
+      puff.y = randomProgress ? 78 + Math.random() * 140 : 210 + Math.random() * 18;
+      puff.vx = 5 + (Math.random() - 0.5) * 9;
+      puff.vy = -(16 + Math.random() * 14);
+      puff.radius = 12 + Math.random() * 14;
+      puff.life = randomProgress ? Math.random() * 3.4 : 2.6 + Math.random() * 1.4;
+      puff.maxLife = 3.8;
+      puff.phase = Math.random() * Math.PI * 2;
+      puff.alpha = 0.08 + Math.random() * 0.07;
+      return puff;
     }
 
     /**
@@ -141,6 +174,18 @@
           this._resetHearthSpark(s, false);
         }
       }
+
+      for (let i = 0; i < this._chimneySmoke.length; i++) {
+        const p = this._chimneySmoke[i];
+        p.x += (p.vx + Math.sin(elapsed * 1.1 + p.phase) * 6) * dt;
+        p.y += p.vy * dt;
+        p.radius += 3.5 * dt;
+        p.life -= dt;
+
+        if (p.life <= 0 || p.y < 64) {
+          this._resetSmokePuff(p, false);
+        }
+      }
     }
 
     /**
@@ -162,10 +207,37 @@
      */
     renderRoom(ctx, elapsed) {
       this._drawFloorAndCharcoalBed(ctx, elapsed);
+      this._drawChimneySmoke(ctx);
       this._drawFurnaceAndForge(ctx, elapsed);
       this._drawBellows(ctx, elapsed);
       this._drawHearthSparks(ctx, elapsed);
       this._drawPlayableArea(ctx, elapsed);
+    }
+
+    /**
+     * Draws smooth rising furnace smoke puffs along the left chimney hood.
+     * @param {CanvasRenderingContext2D} ctx
+     */
+    _drawChimneySmoke(ctx) {
+      if (this._chimneySmoke.length === 0) return;
+
+      ctx.save();
+      for (const p of this._chimneySmoke) {
+        const ratio = Math.max(0, Math.min(1, p.life / p.maxLife));
+        const fade = Math.sin(ratio * Math.PI);
+        const alpha = p.alpha * fade;
+        if (alpha <= 0.004) continue;
+
+        const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.radius);
+        grad.addColorStop(0, `rgba(68, 52, 46, ${alpha.toFixed(3)})`);
+        grad.addColorStop(0.6, `rgba(38, 28, 25, ${(alpha * 0.55).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(18, 12, 10, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     /**
@@ -430,7 +502,8 @@
      * @param {number} elapsed
      */
     _drawFurnaceAndForge(ctx, elapsed) {
-      const pulse = 0.88 + 0.12 * Math.sin(elapsed * 3.1);
+      const bellowsSync = 0.5 - 0.5 * Math.sin(elapsed * 1.15);
+      const pulse = 0.86 + 0.14 * Math.sin(elapsed * 3.1) + bellowsSync * 0.08;
 
       ctx.save();
 

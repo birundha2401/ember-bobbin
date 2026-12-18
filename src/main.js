@@ -19,6 +19,7 @@
       this.canvasManager = new EmberBobbin.CanvasManager(canvasElement, config);
       this.stateManager = new EmberBobbin.GameStateManager(GameStates.HOME);
       this.progression = new EmberBobbin.ProgressionManager(config);
+      this.audio = new EmberBobbin.ForgeAudio(config);
       this.emberSystem = new EmberBobbin.EmberSystem(config);
 
       this.scenes = {
@@ -26,12 +27,14 @@
           config,
           emberSystem: this.emberSystem,
           progression: this.progression,
+          audio: this.audio,
           onStartGame: (selectedLevel = 1) => this.startLevel(selectedLevel),
         }),
         [GameStates.PLAYING]: new EmberBobbin.BellowsRoomScene({
           config,
           emberSystem: this.emberSystem,
           progression: this.progression,
+          audio: this.audio,
           onReturnHome: () => this.stateManager.transitionTo(GameStates.HOME),
           onGrandVictory: () => this.enterGrandVictory(),
         }),
@@ -39,6 +42,7 @@
           config,
           emberSystem: this.emberSystem,
           progression: this.progression,
+          audio: this.audio,
           onReplayCampaign: () => this.startLevel(1),
           onReturnHome: () => this.stateManager.transitionTo(GameStates.HOME),
         }),
@@ -104,6 +108,11 @@
           nextScene.onEnter();
         }
 
+        if (this.audio) {
+          this.audio.updateWindingLoop(false);
+          this.audio.setSceneMode(nextState);
+        }
+
         this.canvasManager.setCursor('default');
       });
     }
@@ -137,6 +146,7 @@
       });
 
       canvas.addEventListener('pointerdown', (event) => {
+        this.audio.unlock();
         if (this.stateManager.isTransitioning()) return;
         if (event.pointerType === 'mouse' && event.button !== 0) return;
 
@@ -166,6 +176,11 @@
       global.addEventListener('blur', cancelSceneInput);
 
       global.addEventListener('keydown', (event) => {
+        this.audio.unlock();
+        if (!event.repeat && (event.key === 'm' || event.key === 'M' || event.code === 'KeyM')) {
+          this.audio.toggleMute();
+          return;
+        }
         if (this.stateManager.isTransitioning()) return;
         const scene = this._getActiveScene();
         if (scene.onKeyDown) {
@@ -216,6 +231,7 @@
      */
     _update(dt) {
       this.stateManager.update(dt);
+      this.audio.update(dt);
       this.emberSystem.update(dt, this.elapsedTime);
 
       const scene = this._getActiveScene();

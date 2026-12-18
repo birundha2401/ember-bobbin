@@ -16,12 +16,13 @@
      *   onStartGame: (level?: number) => boolean | void
      * }} deps
      */
-    constructor({ config, emberSystem, progression, onStartGame }) {
+    constructor({ config, emberSystem, progression, audio, onStartGame }) {
       this.config = config;
       this.palette = config.PALETTE;
       this.fonts = config.FONTS;
       this.emberSystem = emberSystem;
       this.progression = progression || new EmberBobbin.ProgressionManager(config);
+      this.audio = audio || null;
       this.onStartGame = onStartGame;
 
       this.selectedLevel = 1;
@@ -76,6 +77,9 @@
       this.selectedLevel = clamped;
       this._lockedNotice = '';
       this._lockedNoticeTimer = 0;
+      if (this.audio) {
+        this.audio.playUiClick();
+      }
       return true;
     }
 
@@ -214,6 +218,9 @@
       const started = this.onStartGame(this.selectedLevel) !== false;
       if (!started) return false;
 
+      if (this.audio) {
+        this.audio.playUiClick();
+      }
       const { x, y, width, height } = this.startButton.bounds;
       this.emberSystem.emitBurst(x + width * 0.5, y + height * 0.5, 28);
       return true;

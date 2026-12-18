@@ -18,12 +18,13 @@
      *   onReturnHome: () => boolean | void
      * }} deps
      */
-    constructor({ config, emberSystem, progression, onReplayCampaign, onReturnHome }) {
+    constructor({ config, emberSystem, progression, audio, onReplayCampaign, onReturnHome }) {
       this.config = config;
       this.palette = config.PALETTE;
       this.fonts = config.FONTS;
       this.emberSystem = emberSystem;
       this.progression = progression;
+      this.audio = audio || null;
       this.onReplayCampaign = onReplayCampaign;
       this.onReturnHome = onReturnHome;
 
@@ -48,6 +49,9 @@
       this.homeButton.reset();
       const cx = this.config.LOGICAL_WIDTH * 0.5;
       this.emberSystem.emitBurst(cx, 175, 42);
+      if (this.audio) {
+        this.audio.playGrandVictory();
+      }
     }
 
     onExit() {

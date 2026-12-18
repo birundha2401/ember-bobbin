@@ -14,16 +14,18 @@
      *   config: object,
      *   emberSystem: object,
      *   progression?: object,
+     *   audio?: object,
      *   onReturnHome: () => boolean | void,
      *   onGrandVictory?: () => boolean | void
      * }} deps
      */
-    constructor({ config, emberSystem, progression, onReturnHome, onGrandVictory }) {
+    constructor({ config, emberSystem, progression, audio, onReturnHome, onGrandVictory }) {
       this.config = config;
       this.palette = config.PALETTE;
       this.fonts = config.FONTS;
       this.emberSystem = emberSystem;
       this.progression = progression || new EmberBobbin.ProgressionManager(config);
+      this.audio = audio || new EmberBobbin.ForgeAudio(config);
       this.onReturnHome = onReturnHome;
       this.onGrandVictory = onGrandVictory || (() => false);
 
@@ -44,13 +46,29 @@
       this.charcoalDrafts = new EmberBobbin.CharcoalDraftSystem(config, { level: 1 });
       this.bobbin = new EmberBobbin.CinderHearthBobbin(config, {
         level: 1,
-        onValidActivation: () => this.conveyorSystem.registerActivation(),
-        onNodeSelect: () => this.charcoalDrafts.notifyReposition(),
+        onValidActivation: (stepResult) => this._onStitchActivated(stepResult),
+        onNodeSelect: () => {
+          this.charcoalDrafts.notifyReposition();
+          this.audio.playNodeSelect();
+        },
+        onThreadSnap: () => this.audio.playThreadSnap(),
+        onInvalidAction: () => this.audio.playInvalidAction(),
       });
 
       this._pointerPos = { x: -1, y: -1, inside: false };
 
       // Compact forged controls docked cleanly in the upper-right steel girder
+      this.audioButton = new EmberBobbin.ForgeButton({
+        bounds: { x: 856, y: 31, width: 96, height: 34 },
+        label: this.audio.muted ? 'MUTED' : 'SFX: ON',
+        variant: 'secondary',
+        onClick: () => {
+          this.audio.toggleMute();
+          this.audioButton.label = this.audio.muted ? 'MUTED' : 'SFX: ON';
+          return false;
+        },
+      });
+
       this.restartButton = new EmberBobbin.ForgeButton({
         bounds: { x: 966, y: 31, width: 114, height: 34 },
         label: 'RESTART',
@@ -225,7 +243,31 @@
       return true;
     }
 
+    /**
+     * Handles stitch wrap completion VFX and conveyor reversal audio/VFX cues.
+     * @param {object} stepResult
+     */
+    _onStitchActivated(stepResult) {
+      const convResult = this.conveyorSystem.registerActivation();
+      this.audio.playWrapComplete();
+
+      if (stepResult && stepResult.nodeId) {
+        const node = this.bobbin.nodes.find((n) => n.id === stepResult.nodeId);
+        if (node) {
+          this.emberSystem.emitBurst(node.x, node.y, 10);
+        }
+      }
+
+      if (convResult && convResult.reversedNow) {
+        this.audio.playConveyorReverse(convResult.isReversed);
+        const pa = this.config.PLAYABLE_AREA;
+        this.emberSystem.emitBurst(pa.x + pa.width * 0.5, pa.y + pa.height - 44, 12);
+      }
+    }
+
     onEnter() {
+      this.audioButton.reset();
+      this.audioButton.label = this.audio.muted ? 'MUTED' : 'SFX: ON';
       this.homeButton.reset();
       this.restartButton.reset();
       this.configureForLevel(this.pendingLevel || 1);
@@ -235,16 +277,19 @@
     onExit() {
       this._cancelButtons();
       this.bobbin.cancelInput();
+      this.audio.updateWindingLoop(false);
       this._pointerPos = { x: -1, y: -1, inside: false };
     }
 
     onCancelInput() {
       this._cancelButtons();
       this.bobbin.cancelInput();
+      this.audio.updateWindingLoop(false);
       this._pointerPos = { x: -1, y: -1, inside: false };
     }
 
     _cancelButtons() {
+      this.audioButton.cancelInput();
       this.homeButton.cancelInput();
       this.restartButton.cancelInput();
       this.retryButton.cancelInput();
@@ -280,12 +325,15 @@
      * @param {number} elapsed
      */
     update(dt, elapsed) {
+      this.audioButton.label = this.audio.muted ? 'MUTED' : 'SFX: ON';
+      this.audioButton.update(dt);
       this.homeButton.update(dt);
       this.restartButton.update(dt);
       this.environment.update(dt, elapsed);
       this.conveyorSystem.update(dt);
 
       if (this._isOverlayActive()) {
+        this.audio.updateWindingLoop(false);
         const { left, right } = this._getOverlayButtons();
         left.update(dt);
         right.update(dt);
@@ -296,6 +344,11 @@
       this.levelElapsed += dt;
       this.bobbin.update(dt);
 
+      this.audio.updateWindingLoop(this.bobbin.isValidWinding, this.bobbin.threadTension);
+      if (this.bobbin.tensionSystem.isExcessive()) {
+        this.audio.playTensionWarning();
+      }
+
       const draftResult = this.charcoalDrafts.update(dt, elapsed, {
         pointer: this._pointerPos,
         bobbinState: this.bobbin.getState(),
@@ -303,6 +356,7 @@
       });
 
       if (draftResult.inDanger) {
+        this.audio.playDraftWarning();
         this.bobbin.applyHazardPenalty(
           draftResult.tensionPenalty,
           draftResult.spoolPenalty
@@ -356,6 +410,7 @@
         this.currentLevel,
         this.completionStats
       );
+      this.audio.playLevelComplete(this.currentLevel);
 
       for (const node of this.bobbin.nodes) {
         this.emberSystem.emitBurst(node.x, node.y, 18);
@@ -372,6 +427,7 @@
       this.confirmingNextLevel = false;
       this.failReason = reason || 'SPOOL DEPLETED BEFORE SEAM COMPLETION';
       this.bobbin.cancelInput();
+      this.audio.playLevelFailed();
       this.retryButton.variant = 'primary';
       this.retryButton.reset();
       this.failHomeButton.reset();
@@ -392,16 +448,18 @@
         const c2 = right.onPointerMove(x, y);
         const c3 = this.restartButton.onPointerMove(x, y);
         const c4 = this.homeButton.onPointerMove(x, y);
-        return [c1, c2, c3, c4].find((c) => c !== 'default') || 'default';
+        const c5 = this.audioButton.onPointerMove(x, y);
+        return [c1, c2, c3, c4, c5].find((c) => c !== 'default') || 'default';
       }
 
       if (this.bobbin.isInteracting) {
         return this.bobbin.onPointerMove(x, y);
       }
 
+      const audioCursor = this.audioButton.onPointerMove(x, y);
       const homeCursor = this.homeButton.onPointerMove(x, y);
       const restartCursor = this.restartButton.onPointerMove(x, y);
-      const topCursor = homeCursor !== 'default' ? homeCursor : restartCursor;
+      const topCursor = [audioCursor, restartCursor, homeCursor].find((c) => c !== 'default') || 'default';
 
       if (topCursor !== 'default') {
         this.bobbin.onPointerMove(-1, -1);
@@ -417,6 +475,7 @@
      */
     onPointerDown(x, y) {
       this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
+      if (this.audioButton.onPointerDown(x, y)) return;
       if (this.homeButton.onPointerDown(x, y)) return;
       if (this.restartButton.onPointerDown(x, y)) return;
 
@@ -436,6 +495,7 @@
      */
     onPointerUp(x, y) {
       this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
+      this.audioButton.onPointerUp(x, y);
       this.homeButton.onPointerUp(x, y);
       this.restartButton.onPointerUp(x, y);
 
@@ -754,6 +814,7 @@
       this.emberSystem.renderForeground(ctx, elapsed, 0.34);
 
       this._drawLevelHeader(ctx);
+      this.audioButton.render(ctx, elapsed, this.palette, this.fonts);
       this.restartButton.render(ctx, elapsed, this.palette, this.fonts);
       this.homeButton.render(ctx, elapsed, this.palette, this.fonts);
       primitives.drawForgedFrame(ctx, w, h, this.palette);

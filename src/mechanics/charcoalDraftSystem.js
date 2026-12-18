@@ -621,6 +621,15 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      if (isTelegraph && this.draftCfg.TELEGRAPH_DURATION > 0) {
+        const progress = 1 - clamp(draft.telegraphTimer / this.draftCfg.TELEGRAPH_DURATION, 0, 1);
+        ctx.strokeStyle = `rgba(255, 178, 86, ${(0.55 * opacity).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(8, radius - 5), -Math.PI * 0.5, -Math.PI * 0.5 + progress * Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Small draft label
       ctx.font = `600 9px ${this.fonts.UI}`;
       ctx.textAlign = 'center';
@@ -659,13 +668,18 @@
      * @param {number} elapsed
      */
     _drawHazardWarning(ctx, elapsed) {
-      const { x, y, width } = this.playableArea;
+      const { x, y, width, height } = this.playableArea;
       const cx = x + width * 0.5;
       const pillY = y + 186;
       const msg = 'CHARCOAL DRAFT COLLISION · REPOSITION TO SAFE NODE';
       const pulse = 0.74 + 0.26 * Math.sin(elapsed * 20);
 
       ctx.save();
+      // Subtle crimson border warning glow around workbay edge without obstructing nodes
+      ctx.strokeStyle = `rgba(255, 82, 52, ${(0.28 + 0.18 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 2, y + 2, width - 4, height - 4);
+
       ctx.font = `700 11px ${this.fonts.UI}`;
       const pillW = Math.min(width - 28, Math.max(300, ctx.measureText(msg).width + 26));
       EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, cx - pillW * 0.5, pillY - 11, pillW, 22, 4);

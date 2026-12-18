@@ -101,7 +101,11 @@
      * @param {number} [count=24]
      */
     emitBurst(x, y, count = 24) {
+      const maxBursts = 120;
       for (let i = 0; i < count; i++) {
+        if (this.burstSparks.length >= maxBursts) {
+          this.burstSparks.shift();
+        }
         const angle = randRange(-Math.PI, 0) + randRange(-0.45, 0.45);
         const speed = randRange(90, 320);
         const life = randRange(0.35, 0.85);
