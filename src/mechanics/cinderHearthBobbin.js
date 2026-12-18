@@ -23,8 +23,9 @@
   class CinderHearthBobbin {
     /**
      * @param {object} config
+     * @param {{ level?: number, seamPattern?: object }} [options]
      */
-    constructor(config) {
+    constructor(config, options = {}) {
       this.config = config;
       this.palette = config.PALETTE;
       this.fonts = config.FONTS;
@@ -39,6 +40,13 @@
         this._createNode('hearth', 'HEARTH NODE', cx + this.bobbinCfg.NODE_B_OFFSET_X, cy, Math.PI / 6),
       ];
 
+      this.seamPattern =
+        options.seamPattern ||
+        new EmberBobbin.SeamPatternSystem({
+          validNodeIds: this.nodes.map((n) => n.id),
+          level: options.level || 1,
+        });
+
       // Core thread-winding state variables (no spool depletion)
       this.threadTension = this.bobbinCfg.BASE_TENSION;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
@@ -46,7 +54,7 @@
       this.totalValidWraps = 0;
       this.completedCycles = 0;
       this.totalRevolutions = 0;
-      this.expectedNodeId = this.nodes[0].id;
+      this.expectedNodeId = this.seamPattern.getCurrentTargetNodeId();
       this.isValidWinding = false;
 
       // Player selection & input state
@@ -100,16 +108,30 @@
     }
 
     /**
-     * Resets mechanism state and transient interaction flags.
+     * Loads a target seam pattern (by level number 1..5 or pattern object) and resets wrap state.
+     * @param {number | { level?: number, name?: string, sequence: string[] }} patternOrLevel
+     */
+    loadSeamPattern(patternOrLevel) {
+      if (typeof patternOrLevel === 'number') {
+        this.seamPattern.loadLevelPattern(patternOrLevel);
+      } else {
+        this.seamPattern.setPattern(patternOrLevel);
+      }
+      this.reset();
+    }
+
+    /**
+     * Resets mechanism state, active pattern progress, and transient interaction flags.
      */
     reset() {
+      this.seamPattern.reset();
       this.threadTension = this.bobbinCfg.BASE_TENSION;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
       this.windingProgress = 0;
       this.totalValidWraps = 0;
       this.completedCycles = 0;
       this.totalRevolutions = 0;
-      this.expectedNodeId = this.nodes[0].id;
+      this.expectedNodeId = this.seamPattern.getCurrentTargetNodeId();
       this.selectedNodeId = this.nodes[0].id;
       this.isValidWinding = false;
       this.invalidNodeId = null;
@@ -246,8 +268,11 @@
         const isNewPress = !this._heldWindKeys.has(windKey) && !event.repeat;
         this._heldWindKeys.add(windKey);
 
-        if (isNewPress && this.selectedNodeId !== this.expectedNodeId) {
-          this._triggerInvalidSequence(this.selectedNodeId, 'ALTERNATE NODE');
+        if (isNewPress) {
+          const check = this.seamPattern.validateActivation(this.selectedNodeId);
+          if (!check.valid) {
+            this._triggerInvalidSequence(this.selectedNodeId, check.reason);
+          }
         }
 
         this._syncInteractionState();
@@ -281,8 +306,9 @@
      */
     _triggerInvalidSequence(nodeId, reason) {
       this.invalidNodeId = nodeId;
-      this.invalidTimer = 0.65;
+      this.invalidTimer = 0.75;
       this.lastInvalidReason = reason;
+      this.seamPattern.reportInvalid(nodeId, reason);
     }
 
     /**
@@ -300,10 +326,15 @@
         this.activeNodeId = null;
       }
 
+      const validation = this.activeNodeId
+        ? this.seamPattern.validateActivation(this.activeNodeId)
+        : { valid: false };
+
+      this.expectedNodeId = this.seamPattern.getCurrentTargetNodeId();
       this.isValidWinding =
         this.isInteracting &&
         !this._awaitingNodeSwitch &&
-        this.activeNodeId === this.expectedNodeId;
+        validation.valid;
 
       this.targetTension = this.isValidWinding
         ? this.bobbinCfg.INTERACT_TENSION
@@ -389,8 +420,9 @@
       this._dragAngularDelta = 0;
       this._reverseDragAccum = 0;
 
-      if (hit.id !== this.expectedNodeId) {
-        this._triggerInvalidSequence(hit.id, 'ALTERNATE NODE');
+      const check = this.seamPattern.validateActivation(hit.id);
+      if (!check.valid) {
+        this._triggerInvalidSequence(hit.id, check.reason);
       }
 
       this._syncInteractionState();
@@ -458,6 +490,7 @@
         activeNodeId: this.activeNodeId,
         invalidNodeId: this.invalidNodeId,
         lastInvalidReason: this.lastInvalidReason,
+        seamPattern: this.seamPattern.getState(),
         nodes: this.nodes.map((n) => ({
           id: n.id,
           rotation: n.rotation,
@@ -481,6 +514,7 @@
      * @param {number} dt
      */
     update(dt) {
+      this.seamPattern.update(dt);
       this._syncInteractionState();
 
       if (this.invalidTimer > 0) {
@@ -525,20 +559,14 @@
         node.rotation += node.angularVelocity * dt + validDragRotation;
       }
 
-      // Advance animated thread wrapping and windingProgress ONLY on valid activations
+      // Advance animated thread wrapping and SeamPatternSystem ONLY on valid activations
       if (this.isValidWinding && this.activeNodeId) {
         const activeNode = this._getNodeById(this.activeNodeId);
         if (activeNode) {
           const wrapDelta =
             this.bobbinCfg.WRAP_SPEED * dt + (dragStep > 0 ? dragStep / (Math.PI * 2) : 0);
 
-          const prevWrap = activeNode.wrapProgress;
-          const nextWrap = prevWrap + wrapDelta;
-          const clampedAdvance = Math.min(1, nextWrap) - prevWrap;
-
-          // Progress rises proportionally per valid wrap pass
-          const passWeight = 1 / this.bobbinCfg.WRAPS_PER_CYCLE;
-          this.windingProgress += clampedAdvance * passWeight;
+          const nextWrap = activeNode.wrapProgress + wrapDelta;
 
           if (nextWrap >= 1) {
             activeNode.wrapProgress = 0;
@@ -546,19 +574,24 @@
             activeNode.wrapFlash = 1;
             this.totalValidWraps += 1;
 
-            if (this.windingProgress >= 0.999) {
+            const stepResult = this.seamPattern.recordStep(activeNode.id);
+            this.expectedNodeId = stepResult.nextExpectedNodeId;
+            this.windingProgress = this.seamPattern.getProgress(0);
+
+            if (stepResult.patternComplete) {
               this.completedCycles += 1;
-              this.windingProgress = 0;
             }
 
-            // Alternate expected node for the next valid wrap pass
-            this.expectedNodeId = activeNode.id === 'cinder' ? 'hearth' : 'cinder';
+            // Require a deliberate switch or fresh press before starting the next section
             this._awaitingNodeSwitch = true;
             this._syncInteractionState();
           } else {
             activeNode.wrapProgress = nextWrap;
+            this.windingProgress = this.seamPattern.getProgress(nextWrap);
           }
         }
+      } else {
+        this.windingProgress = this.seamPattern.getProgress(0);
       }
 
       // Visual flow along connecting thread filaments & cumulative mechanical rotation
@@ -571,8 +604,8 @@
     }
 
     /**
-     * Renders gauges, mounting brackets, thread paths, rotating & wrapping bobbin nodes,
-     * and unobtrusive controls legend inside the Forge Workbay.
+     * Renders gauges, target seam pattern strip, mounting brackets, thread paths,
+     * rotating & wrapping bobbin nodes, and unobtrusive controls legend.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
@@ -580,6 +613,7 @@
       const [nodeA, nodeB] = this.nodes;
 
       this._drawMechanismHud(ctx, elapsed);
+      this._drawSeamPatternStrip(ctx, elapsed);
       this._drawSupportBridge(ctx, nodeA, nodeB);
       this._drawThreadPaths(ctx, nodeA, nodeB, elapsed);
       this._drawBobbinNode(ctx, nodeA, elapsed);
@@ -595,10 +629,10 @@
     _drawMechanismHud(ctx, elapsed) {
       const { x, y, width } = this.playableArea;
       const cx = x + width * 0.5;
-      const panelW = 528;
-      const panelH = 68;
+      const panelW = 548;
+      const panelH = 54;
       const panelX = cx - panelW * 0.5;
-      const panelY = y + 18;
+      const panelY = y + 12;
 
       ctx.save();
 
@@ -610,16 +644,16 @@
       ctx.stroke();
 
       // Left meter: Thread Tension with optimal ember zone
-      const tensionX = panelX + 20;
-      const meterW = 228;
-      const barY = panelY + 37;
-      const barH = 12;
+      const tensionX = panelX + 18;
+      const meterW = 240;
+      const barY = panelY + 31;
+      const barH = 11;
 
-      this._drawTensionMeter(ctx, tensionX, panelY + 18, barY, meterW, barH, elapsed);
+      this._drawTensionMeter(ctx, tensionX, panelY + 15, barY, meterW, barH, elapsed);
 
-      // Right meter: Winding Progress across valid activations
-      const progressX = panelX + panelW - meterW - 20;
-      this._drawProgressMeter(ctx, progressX, panelY + 18, barY, meterW, barH);
+      // Right meter: Seam pattern completion progress across valid activations
+      const progressX = panelX + panelW - meterW - 18;
+      this._drawProgressMeter(ctx, progressX, panelY + 15, barY, meterW, barH);
 
       ctx.restore();
     }
@@ -698,7 +732,8 @@
      */
     _drawProgressMeter(ctx, x, labelY, barY, w, h) {
       const pct = Math.round(this.windingProgress * 100);
-      const wrapStep = (this.totalValidWraps % this.bobbinCfg.WRAPS_PER_CYCLE);
+      const completed = this.seamPattern.getCompletedCount();
+      const total = this.seamPattern.sections.length || 1;
 
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textBaseline = 'middle';
@@ -707,12 +742,8 @@
       ctx.fillText('WINDING PROGRESS', x, labelY);
 
       ctx.textAlign = 'right';
-      ctx.fillStyle = this.palette.goldTrim;
-      ctx.fillText(
-        `WRAPS ${wrapStep}/${this.bobbinCfg.WRAPS_PER_CYCLE} · ${pct}%`,
-        x + w,
-        labelY
-      );
+      ctx.fillStyle = this.seamPattern.isComplete() ? this.palette.emberCore : this.palette.goldTrim;
+      ctx.fillText(`SEAM ${completed}/${total} · ${pct}%`, x + w, labelY);
 
       // Track background
       ctx.fillStyle = '#120b09';
@@ -727,11 +758,11 @@
       ctx.fillStyle = progGrad;
       ctx.fillRect(x + 1, barY + 1, Math.max(0, fillW - 2), h - 2);
 
-      // Segment ticks per wrap pass
+      // Segment ticks per seam pattern section
       ctx.strokeStyle = 'rgba(15, 9, 8, 0.75)';
       ctx.lineWidth = 1.5;
-      for (let i = 1; i < this.bobbinCfg.WRAPS_PER_CYCLE; i++) {
-        const tx = x + (w * i) / this.bobbinCfg.WRAPS_PER_CYCLE;
+      for (let i = 1; i < total; i++) {
+        const tx = x + (w * i) / total;
         ctx.beginPath();
         ctx.moveTo(tx, barY);
         ctx.lineTo(tx, barY + h);
@@ -741,6 +772,165 @@
       ctx.strokeStyle = 'rgba(185, 174, 164, 0.32)';
       ctx.lineWidth = 1;
       ctx.strokeRect(x, barY, w, h);
+    }
+
+    /**
+     * Renders the target seam pattern sequence strip showing completed, current,
+     * and remaining sections along with sequence feedback.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} elapsed
+     */
+    _drawSeamPatternStrip(ctx, elapsed) {
+      const { x, y, width } = this.playableArea;
+      const cx = x + width * 0.5;
+      const panelW = 548;
+      const panelH = 68;
+      const panelX = cx - panelW * 0.5;
+      const panelY = y + 72;
+
+      const patternState = this.seamPattern;
+      const sections = patternState.sections;
+      const feedback = patternState.feedback;
+      const isIncorrect = feedback.status === 'incorrect' && feedback.timer > 0;
+      const isComplete = patternState.isComplete();
+
+      ctx.save();
+
+      EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, panelX, panelY, panelW, panelH, 7);
+      ctx.fillStyle = 'rgba(15, 9, 8, 0.88)';
+      ctx.fill();
+
+      let borderColor = 'rgba(216, 155, 75, 0.24)';
+      if (isIncorrect) {
+        borderColor = 'rgba(255, 86, 58, 0.82)';
+      } else if (isComplete) {
+        borderColor = 'rgba(255, 212, 112, 0.72)';
+      } else if (feedback.status === 'correct' && feedback.timer > 0) {
+        borderColor = 'rgba(255, 178, 72, 0.65)';
+      }
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = isIncorrect || isComplete ? 1.8 : 1.2;
+      ctx.stroke();
+
+      // Header row: pattern name (left) & remaining/feedback badge (right)
+      const headerY = panelY + 15;
+      ctx.font = `600 10px ${this.fonts.UI}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = this.palette.ashText;
+      ctx.fillText(`SEAM PATTERN · ${patternState.patternName}`, panelX + 18, headerY);
+
+      let statusText = `${patternState.getRemainingCount()} REMAINING`;
+      let statusColor = 'rgba(196, 180, 165, 0.78)';
+      if (isIncorrect && feedback.message) {
+        statusText = feedback.message;
+        statusColor = '#ff7256';
+      } else if (isComplete) {
+        statusText = 'SEAM PATTERN COMPLETE';
+        statusColor = this.palette.emberCore;
+      } else if (feedback.status === 'correct' && feedback.timer > 0) {
+        statusText = feedback.message;
+        statusColor = this.palette.emberHot;
+      }
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = statusColor;
+      ctx.fillText(statusText, panelX + panelW - 18, headerY);
+
+      // Sequence tiles row
+      const count = sections.length;
+      const tileW = Math.min(34, Math.floor((panelW - 80) / Math.max(1, count) - 10));
+      const tileH = 26;
+      const gap = count > 8 ? 10 : 14;
+      const totalRowW = count * tileW + Math.max(0, count - 1) * gap;
+      const startX = cx - totalRowW * 0.5;
+      const tileY = panelY + 31;
+      const centerRowY = tileY + tileH * 0.5;
+
+      // Connecting stitch lines between pattern section tiles
+      for (let i = 0; i < count - 1; i++) {
+        const leftEdge = startX + i * (tileW + gap) + tileW;
+        const rightEdge = leftEdge + gap;
+        const completed = sections[i].status === 'completed';
+
+        ctx.save();
+        if (completed) {
+          ctx.strokeStyle = this.palette.emberHot;
+          ctx.lineWidth = 2.2;
+        } else {
+          ctx.strokeStyle = 'rgba(185, 174, 164, 0.25)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([3, 3]);
+        }
+        ctx.beginPath();
+        ctx.moveTo(leftEdge, centerRowY);
+        ctx.lineTo(rightEdge, centerRowY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Render each section tile
+      for (let i = 0; i < count; i++) {
+        const sec = sections[i];
+        const tx = startX + i * (tileW + gap);
+        const isCurrent = sec.status === 'current';
+        const isDone = sec.status === 'completed';
+        const isCinder = sec.nodeId === 'cinder';
+
+        ctx.save();
+        EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, tx, tileY, tileW, tileH, 4);
+
+        if (isDone) {
+          const doneGrad = ctx.createLinearGradient(tx, tileY, tx, tileY + tileH);
+          doneGrad.addColorStop(0, '#a8531b');
+          doneGrad.addColorStop(1, '#5e280c');
+          ctx.fillStyle = doneGrad;
+          ctx.fill();
+          ctx.strokeStyle = sec.flash > 0 ? this.palette.emberCore : this.palette.goldTrim;
+          ctx.lineWidth = 1.5 + sec.flash;
+          ctx.stroke();
+        } else if (isCurrent) {
+          const pulse = 0.78 + 0.22 * Math.sin(elapsed * 5.2);
+          ctx.fillStyle = isIncorrect ? 'rgba(92, 24, 18, 0.95)' : 'rgba(56, 30, 16, 0.95)';
+          ctx.fill();
+          ctx.strokeStyle = isIncorrect
+            ? '#ff6145'
+            : `rgba(255, 198, 92, ${pulse.toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Small target caret above current required step
+          ctx.fillStyle = isIncorrect ? '#ff7256' : this.palette.emberCore;
+          ctx.beginPath();
+          ctx.moveTo(tx + tileW * 0.5, tileY - 2);
+          ctx.lineTo(tx + tileW * 0.5 - 4, tileY - 7);
+          ctx.lineTo(tx + tileW * 0.5 + 4, tileY - 7);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(26, 20, 18, 0.9)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(130, 118, 110, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // Tile label: 1C / 2H
+        const codeLabel = isCinder ? '1·C' : '2·H';
+        ctx.font = `${isCurrent || isDone ? '700' : '600'} 10px ${this.fonts.UI}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isDone
+          ? this.palette.emberCore
+          : isCurrent
+            ? this.palette.ivoryText
+            : 'rgba(196, 180, 165, 0.55)';
+        ctx.fillText(codeLabel, tx + tileW * 0.5, centerRowY + 0.5);
+
+        ctx.restore();
+      }
+
+      ctx.restore();
     }
 
     /**
@@ -1178,7 +1368,7 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(196, 180, 165, 0.56)';
       ctx.fillText(
-        'ALTERNATE NODES (CLICK / 1-2 / A-D / TAB)   ·   HOLD SPACE / W OR DRAG CLOCKWISE TO WIND',
+        'FOLLOW SEAM PATTERN (CLICK / 1-2 / A-D / TAB)   ·   HOLD SPACE / W OR DRAG CLOCKWISE TO WIND',
         x + width * 0.5,
         y + height - 20
       );

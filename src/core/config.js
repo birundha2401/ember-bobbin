@@ -24,7 +24,7 @@
     BOBBIN: Object.freeze({
       NODE_A_OFFSET_X: -162,
       NODE_B_OFFSET_X: 162,
-      NODE_OFFSET_Y: 8,
+      NODE_OFFSET_Y: 24,
       OUTER_RADIUS: 48,
       WINDING_RADIUS: 31,
       CORE_RADIUS: 18,
@@ -37,7 +37,6 @@
       OPTIMAL_TENSION_MIN: 0.55,
       OPTIMAL_TENSION_MAX: 0.88,
       WRAP_SPEED: 0.88,
-      WRAPS_PER_CYCLE: 6,
     }),
 
     FONTS: Object.freeze({
