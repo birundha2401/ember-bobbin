@@ -46,6 +46,10 @@
     _initResizeListeners() {
       global.addEventListener('resize', this._resizeHandler);
 
+      if (global.visualViewport && typeof global.visualViewport.addEventListener === 'function') {
+        global.visualViewport.addEventListener('resize', this._resizeHandler);
+      }
+
       if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
         this._resizeObserver = new ResizeObserver(this._resizeHandler);
         this._resizeObserver.observe(this.canvas.parentElement);
@@ -75,10 +79,18 @@
       if (this.canvas.width !== backingWidth || this.canvas.height !== backingHeight) {
         this.canvas.width = backingWidth;
         this.canvas.height = backingHeight;
+        this.ctx.imageSmoothingEnabled = true;
+        this.ctx.imageSmoothingQuality = 'high';
       }
 
-      this.canvas.style.width = `${this.cssWidth}px`;
-      this.canvas.style.height = `${this.cssHeight}px`;
+      const cssW = `${this.cssWidth}px`;
+      const cssH = `${this.cssHeight}px`;
+      if (this.canvas.style.width !== cssW) {
+        this.canvas.style.width = cssW;
+      }
+      if (this.canvas.style.height !== cssH) {
+        this.canvas.style.height = cssH;
+      }
     }
 
     /**
@@ -90,8 +102,6 @@
       const pixelRatioY = this.canvas.height / this.logicalHeight;
 
       this.ctx.setTransform(pixelRatioX, 0, 0, pixelRatioY, 0, 0);
-      this.ctx.imageSmoothingEnabled = true;
-      this.ctx.imageSmoothingQuality = 'high';
       return this.ctx;
     }
 
@@ -129,6 +139,9 @@
      */
     destroy() {
       global.removeEventListener('resize', this._resizeHandler);
+      if (global.visualViewport && typeof global.visualViewport.removeEventListener === 'function') {
+        global.visualViewport.removeEventListener('resize', this._resizeHandler);
+      }
       if (this._resizeObserver) {
         this._resizeObserver.disconnect();
         this._resizeObserver = null;

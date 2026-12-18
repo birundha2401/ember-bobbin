@@ -163,7 +163,11 @@
      * @param {number} y
      */
     _emitSnapBurst(x, y) {
+      const maxSparks = 54;
       for (let i = 0; i < 18; i++) {
+        if (this.snapSparks.length >= maxSparks) {
+          this.snapSparks.shift();
+        }
         const angle = Math.random() * Math.PI * 2;
         const speed = 55 + Math.random() * 145;
         this.snapSparks.push({
