@@ -70,10 +70,14 @@
       this.activeCollisions = [];
       this.collisionCount = 0;
 
+      this.totalActivations = 0;
+      this.activationsSinceReversal = 0;
       this.activationCount = 0;
       this.reversalCount = 0;
       this.isReversed = false;
       this.reversalFlashTimer = 0;
+      this.reversalAnimDuration = 0.36;
+      this.windGustParticles = [];
 
       this.configureForLevel(options.level || 1, options.overrides);
     }
@@ -112,12 +116,15 @@
      * Resets conveyor directions, thread components, collision counters, and activation counter.
      */
     reset() {
+      this.totalActivations = 0;
+      this.activationsSinceReversal = 0;
       this.activationCount = 0;
       this.reversalCount = 0;
       this.isReversed = false;
       this.reversalFlashTimer = 0;
       this.activeCollisions = [];
       this.collisionCount = 0;
+      this.windGustParticles = [];
 
       this.conveyors = [];
       this.components = [];
@@ -129,6 +136,7 @@
 
         const conveyor = this.addConveyor({
           ...template,
+          adjacentToBobbin: true,
           speed: this.settings.speed,
         });
 
@@ -146,6 +154,7 @@
      *   width: number,
      *   height: number,
      *   direction: 'right' | 'left' | 'up' | 'down',
+     *   adjacentToBobbin?: boolean,
      *   speed?: number
      * }} spec
      * @returns {object}
@@ -158,11 +167,15 @@
         y: spec.y,
         width: spec.width,
         height: spec.height,
+        adjacentToBobbin: spec.adjacentToBobbin !== false,
         baseDirection: dir.id,
         direction: dir.id,
+        previousDirection: dir.id,
         speed: typeof spec.speed === 'number' ? spec.speed : this.settings.speed,
         beltOffset: 0,
         pulleyAngle: 0,
+        reversalAnimProgress: 1,
+        directionRamp: 1,
       };
       this.conveyors.push(conveyor);
       return conveyor;
@@ -251,20 +264,32 @@
     }
 
     /**
-     * Registers a bobbin winding activation and triggers conveyor reversal
-     * on every third activation (activationCount % 3 === 0).
-     * @returns {{ activationCount: number, reversedNow: boolean, isReversed: boolean, activationsRemaining: number }}
+     * Tracks a valid bobbin activation, triggers conveyor reversal after every
+     * third activation, and resets the cycle activation counter cleanly.
+     * @returns {{
+     *   totalActivations: number,
+     *   activationCount: number,
+     *   activationsSinceReversal: number,
+     *   reversedNow: boolean,
+     *   isReversed: boolean,
+     *   activationsRemaining: number
+     * }}
      */
     registerActivation() {
-      this.activationCount += 1;
-      const reversedNow = this.activationCount % this.reversalInterval === 0;
+      this.totalActivations += 1;
+      this.activationCount = this.totalActivations;
+      this.activationsSinceReversal += 1;
 
+      const reversedNow = this.activationsSinceReversal >= this.reversalInterval;
       if (reversedNow) {
+        this.activationsSinceReversal = 0;
         this.triggerReversal();
       }
 
       return {
+        totalActivations: this.totalActivations,
         activationCount: this.activationCount,
+        activationsSinceReversal: this.activationsSinceReversal,
         reversedNow,
         isReversed: this.isReversed,
         activationsRemaining: this.getActivationsUntilReversal(),
@@ -272,25 +297,54 @@
     }
 
     /**
-     * Reverses all conveyor directions (right <-> left, up <-> down).
+     * Reverses all adjacent conveyor directions (right <-> left, up <-> down)
+     * and initiates smooth animated direction transitions.
      */
     triggerReversal() {
       this.isReversed = !this.isReversed;
       this.reversalCount += 1;
-      this.reversalFlashTimer = 0.85;
+      this.reversalFlashTimer = 1.05;
 
       for (const conveyor of this.conveyors) {
+        if (!conveyor.adjacentToBobbin) continue;
+
         const dir = ConveyorDirections[conveyor.direction] || ConveyorDirections.right;
+        conveyor.previousDirection = dir.id;
         conveyor.direction = dir.opposite;
+        conveyor.reversalAnimProgress = 0;
+        conveyor.directionRamp = -1;
+
+        this._emitWindGust(conveyor);
       }
     }
 
     /**
-     * @returns {number} Number of activations remaining until next reversal (1..3).
+     * Emits subtle bellows-wind ember streaks along a reversed conveyor track.
+     * @param {object} conveyor
+     */
+    _emitWindGust(conveyor) {
+      const dir = ConveyorDirections[conveyor.direction] || ConveyorDirections.right;
+      for (let i = 0; i < 6; i++) {
+        const px = conveyor.x + Math.random() * conveyor.width;
+        const py = conveyor.y + Math.random() * conveyor.height;
+        const speed = 95 + Math.random() * 80;
+        this.windGustParticles.push({
+          x: px,
+          y: py,
+          vx: dir.dx * speed,
+          vy: dir.dy * speed,
+          life: 0.35 + Math.random() * 0.2,
+          maxLife: 0.55,
+          length: 10 + Math.random() * 10,
+        });
+      }
+    }
+
+    /**
+     * @returns {number} Number of valid activations remaining until next reversal (1..reversalInterval).
      */
     getActivationsUntilReversal() {
-      const mod = this.activationCount % this.reversalInterval;
-      return mod === 0 ? this.reversalInterval : this.reversalInterval - mod;
+      return Math.max(1, this.reversalInterval - this.activationsSinceReversal);
     }
 
     /**
@@ -422,12 +476,35 @@
         this.reversalFlashTimer = Math.max(0, this.reversalFlashTimer - dt);
       }
 
+      for (let i = this.windGustParticles.length - 1; i >= 0; i--) {
+        const g = this.windGustParticles[i];
+        g.x += g.vx * dt;
+        g.y += g.vy * dt;
+        g.life -= dt;
+        if (g.life <= 0) {
+          this.windGustParticles.splice(i, 1);
+        }
+      }
+
       const conveyorById = new Map();
       for (const conveyor of this.conveyors) {
         conveyorById.set(conveyor.id, conveyor);
+
+        if (conveyor.reversalAnimProgress < 1) {
+          conveyor.reversalAnimProgress = Math.min(
+            1,
+            conveyor.reversalAnimProgress + dt / this.reversalAnimDuration
+          );
+          const t = conveyor.reversalAnimProgress;
+          const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          conveyor.directionRamp = -1 + 2 * eased;
+        } else {
+          conveyor.directionRamp = 1;
+        }
+
         const dir = ConveyorDirections[conveyor.direction] || ConveyorDirections.right;
-        const moveDist = conveyor.speed * dt;
-        conveyor.beltOffset = (conveyor.beltOffset + moveDist) % 24;
+        const moveDist = conveyor.speed * conveyor.directionRamp * dt;
+        conveyor.beltOffset = (((conveyor.beltOffset + moveDist) % 24) + 24) % 24;
         conveyor.pulleyAngle += ((dir.dx || dir.dy) * moveDist) / 9;
       }
 
@@ -440,7 +517,7 @@
         if (!conveyor) continue;
 
         const dir = ConveyorDirections[conveyor.direction] || ConveyorDirections.right;
-        const speed = conveyor.speed * comp.speedFactor;
+        const speed = conveyor.speed * comp.speedFactor * conveyor.directionRamp;
 
         comp.vx = dir.dx * speed;
         comp.vy = dir.dy * speed;
@@ -469,8 +546,8 @@
     }
 
     /**
-     * Renders wind-driven conveyors, moving thread components, collision indicators,
-     * and the reversal preparation status badge.
+     * Renders wind-driven conveyors, wind-gust reversal streaks, moving thread
+     * components, and HUD reversal feedback.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
@@ -479,11 +556,39 @@
         this._drawConveyor(ctx, conveyor, elapsed);
       }
 
+      this._drawWindGustParticles(ctx);
+
       for (const comp of this.components) {
         this._drawThreadComponent(ctx, comp);
       }
 
-      this._drawReversalBadge(ctx, elapsed);
+      this._drawReversalHud(ctx, elapsed);
+    }
+
+    /**
+     * Renders wind-gust ember streaks emitted during direction reversals.
+     * @param {CanvasRenderingContext2D} ctx
+     */
+    _drawWindGustParticles(ctx) {
+      if (this.windGustParticles.length === 0) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (const g of this.windGustParticles) {
+        const ratio = Math.max(0, g.life / g.maxLife);
+        const speed = Math.hypot(g.vx, g.vy) || 1;
+        const nx = g.vx / speed;
+        const ny = g.vy / speed;
+
+        ctx.strokeStyle = `rgba(255, 198, 98, ${(ratio * 0.75).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(g.x, g.y);
+        ctx.lineTo(g.x - nx * g.length, g.y - ny * g.length);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     /**
@@ -530,22 +635,39 @@
 
       for (let pos = -spacing; pos <= span + spacing; pos += spacing) {
         const p = ((((pos + shift) % wrapSpan) + wrapSpan) % wrapSpan) - spacing;
+        const flipScale = conveyor.directionRamp;
         if (dir.horizontal) {
           const cx = x + p;
           const cy = y + height * 0.5;
           ctx.beginPath();
-          ctx.moveTo(cx - dir.dx * 4, cy - 5);
-          ctx.lineTo(cx + dir.dx * 3, cy);
-          ctx.lineTo(cx - dir.dx * 4, cy + 5);
+          ctx.moveTo(cx - dir.dx * 4 * flipScale, cy - 5);
+          ctx.lineTo(cx + dir.dx * 3 * flipScale, cy);
+          ctx.lineTo(cx - dir.dx * 4 * flipScale, cy + 5);
           ctx.stroke();
         } else {
           const cx = x + width * 0.5;
           const cy = y + p;
           ctx.beginPath();
-          ctx.moveTo(cx - 5, cy - dir.dy * 4);
-          ctx.lineTo(cx, cy + dir.dy * 3);
-          ctx.lineTo(cx + 5, cy - dir.dy * 4);
+          ctx.moveTo(cx - 5, cy - dir.dy * 4 * flipScale);
+          ctx.lineTo(cx, cy + dir.dy * 3 * flipScale);
+          ctx.lineTo(cx + 5, cy - dir.dy * 4 * flipScale);
           ctx.stroke();
+        }
+      }
+
+      // Animated wind-gust sweep wave across track during direction reversal
+      if (conveyor.reversalAnimProgress < 1) {
+        const waveT = conveyor.reversalAnimProgress;
+        const wavePos = dir.horizontal
+          ? (dir.dx > 0 ? x + waveT * width : x + (1 - waveT) * width)
+          : (dir.dy > 0 ? y + waveT * height : y + (1 - waveT) * height);
+        const waveAlpha = Math.sin(waveT * Math.PI) * 0.55;
+
+        ctx.fillStyle = `rgba(255, 214, 128, ${waveAlpha.toFixed(3)})`;
+        if (dir.horizontal) {
+          ctx.fillRect(wavePos - 14, y + 3, 28, height - 6);
+        } else {
+          ctx.fillRect(x + 3, wavePos - 14, width - 6, 28);
         }
       }
       ctx.restore();
@@ -651,33 +773,82 @@
     }
 
     /**
-     * Draws a compact conveyor wind-direction & 3rd-activation reversal status tag.
+     * Renders the HUD conveyor reversal indicator with 3 activation pips,
+     * current flow direction, countdown, and reversal flash feedback.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
-    _drawReversalBadge(ctx, elapsed) {
+    _drawReversalHud(ctx, elapsed) {
       const { x, y, width, height } = this.playableArea;
       const cx = x + width * 0.5;
-      const badgeY = y + height - 42;
+      const panelW = 480;
+      const panelH = 26;
+      const panelX = cx - panelW * 0.5;
+      const panelY = y + height - 58;
+
       const remaining = this.getActivationsUntilReversal();
       const isFlash = this.reversalFlashTimer > 0;
+      const centerY = panelY + panelH * 0.5;
 
       ctx.save();
+
+      EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, panelX, panelY, panelW, panelH, 5);
+      ctx.fillStyle = isFlash ? 'rgba(54, 24, 12, 0.94)' : 'rgba(16, 10, 8, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = isFlash
+        ? `rgba(255, 198, 92, ${(0.7 + 0.3 * Math.sin(elapsed * 22)).toFixed(3)})`
+        : this.isReversed
+          ? 'rgba(255, 134, 62, 0.48)'
+          : 'rgba(216, 155, 75, 0.25)';
+      ctx.lineWidth = isFlash ? 1.6 : 1.1;
+      ctx.stroke();
+
+      // Left: Conveyor flow direction label
       ctx.font = `600 10px ${this.fonts.UI}`;
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = this.isReversed ? this.palette.emberHot : this.palette.ashText;
+      const dirLabel = this.isReversed ? '↺ COUNTER-FLOW' : '↻ FORWARD FLOW';
+      ctx.fillText(`CONVEYORS: ${dirLabel}`, panelX + 14, centerY + 0.5);
 
-      let text = `CONVEYOR WIND: ${this.isReversed ? 'REVERSED' : 'FORWARD'} · REVERSES IN ${remaining} ACTIVATION${remaining === 1 ? '' : 'S'}`;
-      let color = this.isReversed ? 'rgba(255, 148, 66, 0.9)' : 'rgba(216, 155, 75, 0.72)';
+      // Center: 3 activation pips tracking progress toward next reversal
+      const pipStartX = cx + 22;
+      for (let i = 0; i < this.reversalInterval; i++) {
+        const px = pipStartX + i * 16;
+        const filled = i < this.activationsSinceReversal;
 
-      if (isFlash) {
-        const pulse = 0.65 + 0.35 * Math.sin(elapsed * 24);
-        text = `WIND REVERSED (${this.isReversed ? 'COUNTER-FLOW' : 'FORWARD FLOW'})`;
-        color = `rgba(255, 224, 145, ${pulse.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, centerY, 4.2, 0, Math.PI * 2);
+        if (filled) {
+          ctx.fillStyle = this.palette.emberHot;
+          ctx.fill();
+          ctx.strokeStyle = this.palette.emberCore;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#120b09';
+          ctx.fill();
+          ctx.strokeStyle = isFlash ? this.palette.emberCore : 'rgba(185, 174, 164, 0.4)';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
       }
 
-      ctx.fillStyle = color;
-      ctx.fillText(text, cx, badgeY);
+      // Right: Countdown / reversal flash message
+      ctx.textAlign = 'right';
+      if (isFlash) {
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * 24);
+        ctx.fillStyle = `rgba(255, 240, 185, ${pulse.toFixed(3)})`;
+        ctx.fillText(`REVERSED! (#${this.reversalCount})`, panelX + panelW - 14, centerY + 0.5);
+      } else {
+        ctx.fillStyle = remaining === 1 ? this.palette.emberCore : this.palette.goldTrim;
+        ctx.fillText(
+          `REV IN ${remaining} (${this.activationsSinceReversal}/${this.reversalInterval})`,
+          panelX + panelW - 14,
+          centerY + 0.5
+        );
+      }
+
       ctx.restore();
     }
 
@@ -688,7 +859,9 @@
     getState() {
       return {
         level: this.level,
+        totalActivations: this.totalActivations,
         activationCount: this.activationCount,
+        activationsSinceReversal: this.activationsSinceReversal,
         reversalInterval: this.reversalInterval,
         activationsUntilReversal: this.getActivationsUntilReversal(),
         reversalCount: this.reversalCount,
@@ -698,6 +871,8 @@
         conveyors: this.conveyors.map((c) => ({
           id: c.id,
           direction: c.direction,
+          directionRamp: c.directionRamp,
+          reversalAnimProgress: c.reversalAnimProgress,
           speed: c.speed,
         })),
         components: this.components.map((comp) => ({
