@@ -54,9 +54,16 @@
           capacity: options.spoolCapacity,
         });
 
+      this.tensionSystem =
+        options.threadTension ||
+        new EmberBobbin.ThreadTensionSystem(config.TENSION, {
+          level: options.level || 1,
+          overrides: options.tensionOverrides,
+        });
+
       // Core thread-winding state variables
-      this.threadTension = this.bobbinCfg.BASE_TENSION;
-      this.targetTension = this.bobbinCfg.BASE_TENSION;
+      this.threadTension = this.tensionSystem.tension;
+      this.targetTension = this.tensionSystem.settings.baseTension;
       this.windingProgress = 0;
       this.totalValidWraps = 0;
       this.completedCycles = 0;
@@ -116,17 +123,21 @@
 
     /**
      * Loads a target seam pattern (by level number 1..5 or pattern object),
-     * configures matching spool capacity, and resets wrap state.
+     * configures matching spool capacity and tension settings, and resets state.
      * @param {number | { level?: number, name?: string, sequence: string[] }} patternOrLevel
      * @param {number} [customCapacity]
+     * @param {object} [tensionOverrides]
      */
-    loadSeamPattern(patternOrLevel, customCapacity) {
+    loadSeamPattern(patternOrLevel, customCapacity, tensionOverrides) {
       if (typeof patternOrLevel === 'number') {
         this.seamPattern.loadLevelPattern(patternOrLevel);
         this.threadSpool.configureForLevel(patternOrLevel, customCapacity);
+        this.tensionSystem.configureForLevel(patternOrLevel, tensionOverrides);
       } else {
         this.seamPattern.setPattern(patternOrLevel);
-        this.threadSpool.configureForLevel(patternOrLevel.level || 1, customCapacity);
+        const lvl = patternOrLevel.level || 1;
+        this.threadSpool.configureForLevel(lvl, customCapacity);
+        this.tensionSystem.configureForLevel(lvl, tensionOverrides);
       }
       this.reset();
     }
@@ -141,13 +152,24 @@
     }
 
     /**
-     * Resets mechanism state, active pattern progress, spool supply, and transient flags.
+     * Configures tension parameters directly for a level (1..5) with optional overrides.
+     * @param {number} level
+     * @param {object} [overrides]
+     */
+    configureTensionForLevel(level, overrides) {
+      this.tensionSystem.configureForLevel(level, overrides);
+      this.threadTension = this.tensionSystem.tension;
+    }
+
+    /**
+     * Resets mechanism state, pattern progress, spool supply, tension, and transient flags.
      */
     reset() {
       this.seamPattern.reset();
       this.threadSpool.reset();
-      this.threadTension = this.bobbinCfg.BASE_TENSION;
-      this.targetTension = this.bobbinCfg.BASE_TENSION;
+      this.tensionSystem.reset();
+      this.threadTension = this.tensionSystem.tension;
+      this.targetTension = this.tensionSystem.settings.baseTension;
       this.windingProgress = 0;
       this.totalValidWraps = 0;
       this.completedCycles = 0;
@@ -290,7 +312,9 @@
         this._heldWindKeys.add(windKey);
 
         if (isNewPress) {
-          if (this.threadSpool.isEmpty()) {
+          if (this.tensionSystem.isSnapped) {
+            this._triggerInvalidSequence(this.selectedNodeId, 'RE-THREADING');
+          } else if (this.threadSpool.isEmpty()) {
             this.threadSpool.notifyEmptyAttempt();
             this._triggerInvalidSequence(this.selectedNodeId, 'SPOOL EMPTY');
           } else {
@@ -357,19 +381,21 @@
         : { valid: false };
 
       const spoolReady = this.threadSpool.canWind();
+      const tensionReady = this.tensionSystem.canWind();
       this.expectedNodeId = this.seamPattern.getCurrentTargetNodeId();
       this.isValidWinding =
         this.isInteracting &&
         !this._awaitingNodeSwitch &&
         spoolReady &&
+        tensionReady &&
         validation.valid;
 
-      if (!spoolReady) {
+      if (!spoolReady || !tensionReady) {
         this.targetTension = 0;
       } else {
         this.targetTension = this.isValidWinding
-          ? this.bobbinCfg.INTERACT_TENSION
-          : this.bobbinCfg.BASE_TENSION;
+          ? this.tensionSystem.settings.safeMax
+          : this.tensionSystem.settings.baseTension;
       }
     }
 
@@ -452,7 +478,9 @@
       this._dragAngularDelta = 0;
       this._reverseDragAccum = 0;
 
-      if (this.threadSpool.isEmpty()) {
+      if (this.tensionSystem.isSnapped) {
+        this._triggerInvalidSequence(hit.id, 'RE-THREADING');
+      } else if (this.threadSpool.isEmpty()) {
         this.threadSpool.notifyEmptyAttempt();
         this._triggerInvalidSequence(hit.id, 'SPOOL EMPTY');
       } else {
@@ -529,6 +557,7 @@
         lastInvalidReason: this.lastInvalidReason,
         seamPattern: this.seamPattern.getState(),
         threadSpool: this.threadSpool.getState(),
+        tensionSystem: this.tensionSystem.getState(this.threadSpool.isEmpty()),
         nodes: this.nodes.map((n) => ({
           id: n.id,
           rotation: n.rotation,
@@ -577,20 +606,42 @@
       const dragStep = this._dragAngularDelta;
       this._dragAngularDelta = 0;
 
-      // Tension rises with valid activation & forward rotary drag, dropping to 0 if spool is empty
-      const dragTensionBoost = this.isValidWinding ? Math.min(0.2, dragStep * 0.45) : 0;
-      const desiredTension = this.threadSpool.isEmpty()
-        ? 0
-        : clamp(this.targetTension + dragTensionBoost, 0, this.bobbinCfg.MAX_TENSION);
-      const tensionRate = this.isValidWinding ? 7.5 : 3.2;
-      this.threadTension += (desiredTension - this.threadTension) * Math.min(1, dt * tensionRate);
-      this.threadTension = clamp(this.threadTension, 0, 1);
+      const snapCenterX = (this.nodes[0].x + this.nodes[1].x) * 0.5;
+      const snapCenterY = (this.nodes[0].y + this.nodes[1].y) * 0.5;
+      const tensionResult = this.tensionSystem.update(dt, {
+        isWinding: this.isValidWinding,
+        dragStep,
+        isSpoolEmpty: this.threadSpool.isEmpty(),
+        snapCenterX,
+        snapCenterY,
+      });
+      this.threadTension = this.tensionSystem.tension;
 
-      const targetVelocity = this.threadSpool.isEmpty()
-        ? 0
-        : this.isValidWinding
-          ? this.bobbinCfg.INTERACT_ANGULAR_VELOCITY
-          : this.bobbinCfg.BASE_ANGULAR_VELOCITY;
+      if (tensionResult.snappedNow) {
+        for (const node of this.nodes) {
+          node.wrapProgress = 0;
+        }
+        this.windingProgress = this.seamPattern.getProgress(0);
+        this._triggerInvalidSequence(this.activeNodeId || this.selectedNodeId, 'THREAD SNAPPED');
+        this._syncInteractionState();
+      } else if (tensionResult.recoveredNow) {
+        if (this.lastInvalidReason === 'THREAD SNAPPED' || this.lastInvalidReason === 'RE-THREADING') {
+          this.invalidTimer = 0;
+          this.invalidNodeId = null;
+          this.lastInvalidReason = null;
+        }
+        if (this.isInteracting) {
+          this._awaitingNodeSwitch = true;
+        }
+        this._syncInteractionState();
+      }
+
+      const targetVelocity =
+        this.threadSpool.isEmpty() || this.tensionSystem.isSnapped
+          ? 0
+          : this.isValidWinding
+            ? this.bobbinCfg.INTERACT_ANGULAR_VELOCITY
+            : this.bobbinCfg.BASE_ANGULAR_VELOCITY;
 
       for (const node of this.nodes) {
         const isHovered = this.hoveredNodeId === node.id;
@@ -610,15 +661,17 @@
 
       let drainedThisFrame = false;
 
-      // Advance animated thread wrapping, SeamPatternSystem, and spool depletion ONLY on valid activations
-      if (this.isValidWinding && this.activeNodeId && this.threadSpool.canWind()) {
+      // Advance animated thread wrapping, SeamPatternSystem, and spool depletion ONLY on valid intact activations
+      if (this.isValidWinding && this.activeNodeId && this.threadSpool.canWind() && this.tensionSystem.canWind()) {
         const activeNode = this._getNodeById(this.activeNodeId);
         if (activeNode) {
-          const wrapDelta =
+          const mods = this.tensionSystem.getModifiers();
+          const rawWrapDelta =
             this.bobbinCfg.WRAP_SPEED * dt + (dragStep > 0 ? dragStep / (Math.PI * 2) : 0);
+          const wrapDelta = rawWrapDelta * mods.speedScale;
 
           const drainResult = this.threadSpool.consume(
-            wrapDelta * this.threadSpool.consumptionPerWrap
+            rawWrapDelta * this.threadSpool.consumptionPerWrap * mods.wearScale
           );
           drainedThisFrame = drainResult.consumed > 0;
 
@@ -670,7 +723,12 @@
       this.threadSpool.update(dt, drainedThisFrame);
 
       // Visual flow along connecting thread filaments & cumulative mechanical rotation
-      const flowSpeed = this.threadSpool.isEmpty() ? 0 : this.isValidWinding ? 0.95 : 0.14;
+      const flowSpeed =
+        this.threadSpool.isEmpty() || this.tensionSystem.isSnapped
+          ? 0
+          : this.isValidWinding
+            ? 0.95
+            : 0.14;
       this._threadFlowPhase = (this._threadFlowPhase + flowSpeed * dt) % 1;
       const meanDeltaRotation =
         ((this.nodes[0].angularVelocity + this.nodes[1].angularVelocity) * 0.5) * dt +
@@ -694,6 +752,7 @@
       this._drawBobbinNode(ctx, nodeA, elapsed);
       this._drawBobbinNode(ctx, nodeB, elapsed);
       this.threadSpool.renderParticles(ctx);
+      this.tensionSystem.renderParticles(ctx);
       this._drawControlHint(ctx);
     }
 
@@ -746,21 +805,31 @@
      * @param {number} h
      * @param {number} elapsed
      */
+    /**
+     * Displays live Thread Tension with safe range, excessive danger zone, snap limit,
+     * and post-snap recovery bar.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} x
+     * @param {number} labelY
+     * @param {number} barY
+     * @param {number} w
+     * @param {number} h
+     * @param {number} elapsed
+     */
     _drawTensionMeter(ctx, x, labelY, barY, w, h, elapsed) {
-      const optMin = this.bobbinCfg.OPTIMAL_TENSION_MIN;
-      const optMax = this.bobbinCfg.OPTIMAL_TENSION_MAX;
-      const tension = this.threadTension;
+      const ts = this.tensionSystem;
+      const { safeMin, safeMax, snapLimit } = ts.settings;
+      const tension = ts.tension;
+      const status = ts.getStatus(this.threadSpool.isEmpty());
 
-      let statusLabel = this.threadSpool.isEmpty() ? 'NONE' : 'SLACK';
       let statusColor = this.palette.ashText;
-      if (!this.threadSpool.isEmpty()) {
-        if (tension >= optMin && tension <= optMax) {
-          statusLabel = 'TAUT';
-          statusColor = this.palette.emberCore;
-        } else if (tension > optMax) {
-          statusLabel = 'HIGH';
-          statusColor = this.palette.emberHot;
-        }
+      if (status === 'SNAPPED') {
+        statusColor = '#ff5f42';
+      } else if (status === 'EXCESS') {
+        const warnPulse = 0.65 + 0.35 * Math.sin(elapsed * 14);
+        statusColor = `rgba(255, 102, 54, ${warnPulse.toFixed(3)})`;
+      } else if (status === 'SAFE') {
+        statusColor = this.palette.emberCore;
       }
 
       ctx.font = `600 10px ${this.fonts.UI}`;
@@ -771,32 +840,60 @@
 
       ctx.textAlign = 'right';
       ctx.fillStyle = statusColor;
-      ctx.fillText(`${statusLabel} ${Math.round(tension * 100)}%`, x + w, labelY);
+      const rightText =
+        status === 'SNAPPED'
+          ? `SNAPPED ${Math.round(ts.getRecoveryProgress() * 100)}%`
+          : `${status} ${Math.round(tension * 100)}%`;
+      ctx.fillText(rightText, x + w, labelY);
 
       // Track background
       ctx.fillStyle = '#120b09';
       ctx.fillRect(x, barY, w, h);
 
-      // Optimal tension zone band
-      ctx.fillStyle = 'rgba(216, 155, 75, 0.2)';
-      ctx.fillRect(x + w * optMin, barY + 1, w * (optMax - optMin), h - 2);
+      if (ts.isSnapped) {
+        // Post-snap re-threading recovery fill bar
+        const recW = Math.max(0, Math.min(w, w * ts.getRecoveryProgress()));
+        ctx.fillStyle = 'rgba(255, 92, 62, 0.22)';
+        ctx.fillRect(x + 1, barY + 1, w - 2, h - 2);
+        ctx.fillStyle = '#ff8a3d';
+        ctx.fillRect(x + 1, barY + 1, Math.max(0, recW - 2), h - 2);
+      } else {
+        // Safe tension range band [safeMin..safeMax]
+        ctx.fillStyle = 'rgba(216, 155, 75, 0.24)';
+        ctx.fillRect(x + w * safeMin, barY + 1, w * (safeMax - safeMin), h - 2);
 
-      // Tension fill bar
-      const fillW = Math.max(0, Math.min(w, w * tension));
-      const barGrad = ctx.createLinearGradient(x, barY, x + w, barY);
-      barGrad.addColorStop(0, '#9e320b');
-      barGrad.addColorStop(0.55, '#ff8e28');
-      barGrad.addColorStop(1, '#fff0b2');
-      ctx.fillStyle = barGrad;
-      ctx.fillRect(x + 1, barY + 1, Math.max(0, fillW - 2), h - 2);
+        // Excessive danger zone band [safeMax..snapLimit]
+        ctx.fillStyle = 'rgba(255, 72, 42, 0.2)';
+        ctx.fillRect(x + w * safeMax, barY + 1, w * (snapLimit - safeMax), h - 2);
 
-      // Needle marker
-      const markerX = x + fillW;
-      const pulse = 0.85 + 0.15 * Math.sin(elapsed * 8);
-      ctx.fillStyle = `rgba(255, 244, 198, ${pulse.toFixed(2)})`;
-      ctx.fillRect(markerX - 1.5, barY - 2, 3, h + 4);
+        // Tension fill bar
+        const fillW = Math.max(0, Math.min(w, w * tension));
+        const barGrad = ctx.createLinearGradient(x, barY, x + w, barY);
+        barGrad.addColorStop(0, '#9e320b');
+        barGrad.addColorStop(0.55, '#ff8e28');
+        barGrad.addColorStop(0.82, '#fff0b2');
+        barGrad.addColorStop(1, '#ff4d2e');
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(x + 1, barY + 1, Math.max(0, fillW - 2), h - 2);
 
-      ctx.strokeStyle = 'rgba(185, 174, 164, 0.32)';
+        // Safe zone & snap limit marker lines
+        ctx.fillStyle = 'rgba(255, 222, 150, 0.55)';
+        ctx.fillRect(x + w * safeMin, barY, 1, h);
+        ctx.fillRect(x + w * safeMax, barY, 1, h);
+        ctx.fillStyle = 'rgba(255, 86, 58, 0.9)';
+        ctx.fillRect(x + w * snapLimit - 1, barY - 1, 2, h + 2);
+
+        // Live needle marker
+        const markerX = x + fillW;
+        const pulse = 0.85 + 0.15 * Math.sin(elapsed * 8);
+        ctx.fillStyle = `rgba(255, 244, 198, ${pulse.toFixed(2)})`;
+        ctx.fillRect(markerX - 1.5, barY - 2, 3, h + 4);
+      }
+
+      ctx.strokeStyle =
+        status === 'SNAPPED' || status === 'EXCESS'
+          ? 'rgba(255, 92, 62, 0.78)'
+          : 'rgba(185, 174, 164, 0.32)';
       ctx.lineWidth = 1;
       ctx.strokeRect(x, barY, w, h);
     }
@@ -1148,13 +1245,17 @@
       const rA = this._getEffectiveWindingRadius(nodeA);
       const rB = this._getEffectiveWindingRadius(nodeB);
       const isSpoolEmpty = this.threadSpool.isEmpty();
+      const isSnapped = this.tensionSystem.isSnapped;
+      const isExcessive = this.tensionSystem.isExcessive();
 
-      // Slack decreases as threadTension increases from 0 -> 1
+      // Slack decreases as threadTension increases; excessive tension introduces strain vibration
       const slack = Math.max(0, 1 - this.threadTension);
       const vibration =
-        !isSpoolEmpty && this.threadTension > 0.6
-          ? Math.sin(elapsed * 42) * (this.threadTension - 0.6) * 2.2
-          : 0;
+        !isSpoolEmpty && !isSnapped && isExcessive
+          ? Math.sin(elapsed * 58) * 3.6
+          : !isSpoolEmpty && !isSnapped && this.threadTension > 0.55
+            ? Math.sin(elapsed * 40) * (this.threadTension - 0.55) * 1.8
+            : 0;
 
       const paths = [
         {
@@ -1181,6 +1282,37 @@
         const ctrlX = (path.ax + path.bx) * 0.5;
         const ctrlY = (path.ay + path.by) * 0.5 + path.sag;
 
+        if (isSnapped) {
+          // Severed recoiling filament stubs during snap recovery
+          const recProgress = this.tensionSystem.getRecoveryProgress();
+          const recoilLen = 0.22 + recProgress * 0.16;
+          const whip = Math.sin(elapsed * 22) * (1 - recProgress) * 10;
+
+          ctx.strokeStyle = 'rgba(255, 118, 56, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(path.ax, path.ay);
+          ctx.quadraticCurveTo(
+            path.ax + (path.bx - path.ax) * (recoilLen * 0.5),
+            path.ay + 12 + whip,
+            path.ax + (path.bx - path.ax) * recoilLen,
+            path.ay + 18 - whip
+          );
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(path.bx, path.by);
+          ctx.quadraticCurveTo(
+            path.bx - (path.bx - path.ax) * (recoilLen * 0.5),
+            path.by + 12 - whip,
+            path.bx - (path.bx - path.ax) * recoilLen,
+            path.by + 18 + whip
+          );
+          ctx.stroke();
+          continue;
+        }
+
         if (isSpoolEmpty) {
           // Cooled ash-gray slack filament when spool supply is exhausted
           ctx.strokeStyle = 'rgba(110, 82, 74, 0.45)';
@@ -1194,11 +1326,13 @@
           continue;
         }
 
-        // Outer ember glow halo scaled by tension
+        // Outer ember glow halo scaled by tension (shifts hot crimson-orange under excess tension)
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = `rgba(255, 112, 24, ${(0.24 + this.threadTension * 0.42).toFixed(3)})`;
-        ctx.lineWidth = 7 + this.threadTension * 5;
+        ctx.strokeStyle = isExcessive
+          ? `rgba(255, 68, 32, ${(0.48 + 0.22 * Math.sin(elapsed * 20)).toFixed(3)})`
+          : `rgba(255, 112, 24, ${(0.24 + this.threadTension * 0.42).toFixed(3)})`;
+        ctx.lineWidth = (isExcessive ? 10 : 7) + this.threadTension * 5;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(path.ax, path.ay);
