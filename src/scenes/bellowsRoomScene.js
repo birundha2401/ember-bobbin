@@ -70,6 +70,24 @@
         variant: 'secondary',
         onClick: () => this.onReturnHome(),
       });
+
+      this.nextLevelButton = new EmberBobbin.ForgeButton({
+        bounds: { x: 650, y: 396, width: 174, height: 44 },
+        label: 'NEXT: LEVEL 2',
+        variant: 'primary',
+        onClick: () => this.advanceToLevel(2),
+      });
+    }
+
+    /**
+     * Transitions directly to a playable target level (e.g. Level 1 -> Level 2).
+     * @param {number} level
+     * @returns {boolean}
+     */
+    advanceToLevel(level) {
+      this.configureForLevel(level);
+      this._pointerPos = { x: -1, y: -1, inside: false };
+      return true;
     }
 
     /**
@@ -90,6 +108,7 @@
 
       this.replayButton.reset();
       this.completeHomeButton.reset();
+      this.nextLevelButton.reset();
       this.restartButton.reset();
     }
 
@@ -106,7 +125,7 @@
     onEnter() {
       this.homeButton.reset();
       this.restartButton.reset();
-      this.configureForLevel(this.currentLevel);
+      this.configureForLevel(1);
       this._pointerPos = { x: -1, y: -1, inside: false };
     }
 
@@ -127,6 +146,7 @@
       this.restartButton.cancelInput();
       this.replayButton.cancelInput();
       this.completeHomeButton.cancelInput();
+      this.nextLevelButton.cancelInput();
     }
 
     /**
@@ -141,7 +161,11 @@
 
       if (this.levelCompleted) {
         this.replayButton.update(dt);
-        this.completeHomeButton.update(dt);
+        if (this.currentLevel === 1) {
+          this.nextLevelButton.update(dt);
+        } else {
+          this.completeHomeButton.update(dt);
+        }
         this.bobbin.update(dt);
         return;
       }
@@ -175,6 +199,7 @@
       this.bobbin.cancelInput();
       this.replayButton.reset();
       this.completeHomeButton.reset();
+      this.nextLevelButton.reset();
 
       const patternState = this.bobbin.seamPattern.getState();
       const spoolState = this.bobbin.threadSpool.getState();
@@ -206,8 +231,9 @@
       this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
 
       if (this.levelCompleted) {
+        const rightAction = this.currentLevel === 1 ? this.nextLevelButton : this.completeHomeButton;
         const c1 = this.replayButton.onPointerMove(x, y);
-        const c2 = this.completeHomeButton.onPointerMove(x, y);
+        const c2 = rightAction.onPointerMove(x, y);
         const c3 = this.restartButton.onPointerMove(x, y);
         const c4 = this.homeButton.onPointerMove(x, y);
         return [c1, c2, c3, c4].find((c) => c !== 'default') || 'default';
@@ -239,8 +265,9 @@
       if (this.restartButton.onPointerDown(x, y)) return;
 
       if (this.levelCompleted) {
+        const rightAction = this.currentLevel === 1 ? this.nextLevelButton : this.completeHomeButton;
         if (this.replayButton.onPointerDown(x, y)) return;
-        this.completeHomeButton.onPointerDown(x, y);
+        rightAction.onPointerDown(x, y);
         return;
       }
 
@@ -257,8 +284,9 @@
       this.restartButton.onPointerUp(x, y);
 
       if (this.levelCompleted) {
+        const rightAction = this.currentLevel === 1 ? this.nextLevelButton : this.completeHomeButton;
         this.replayButton.onPointerUp(x, y);
-        this.completeHomeButton.onPointerUp(x, y);
+        rightAction.onPointerUp(x, y);
         return;
       }
 
@@ -451,7 +479,11 @@
       ctx.restore();
 
       this.replayButton.render(ctx, elapsed, this.palette, this.fonts);
-      this.completeHomeButton.render(ctx, elapsed, this.palette, this.fonts);
+      if (this.currentLevel === 1) {
+        this.nextLevelButton.render(ctx, elapsed, this.palette, this.fonts);
+      } else {
+        this.completeHomeButton.render(ctx, elapsed, this.palette, this.fonts);
+      }
     }
 
     /**

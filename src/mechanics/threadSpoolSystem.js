@@ -67,6 +67,9 @@
 
       this.level = clampedLevel;
       this.maxCapacity = capacity;
+      this.consumptionPerWrap =
+        (this.config.LEVEL_CONSUMPTION && this.config.LEVEL_CONSUMPTION[clampedLevel]) ||
+        this.config.CONSUMPTION_PER_WRAP;
       this.reset();
     }
 

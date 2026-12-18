@@ -32,32 +32,27 @@
       this.playableArea = config.PLAYABLE_AREA;
       this.bobbinCfg = config.BOBBIN;
 
-      const cx = this.playableArea.x + this.playableArea.width * 0.5;
-      const cy = this.playableArea.y + this.playableArea.height * 0.5 + this.bobbinCfg.NODE_OFFSET_Y;
-
-      this.nodes = [
-        this._createNode('cinder', 'CINDER NODE', cx + this.bobbinCfg.NODE_A_OFFSET_X, cy, 0),
-        this._createNode('hearth', 'HEARTH NODE', cx + this.bobbinCfg.NODE_B_OFFSET_X, cy, Math.PI / 6),
-      ];
+      const initialLevel = options.level || 1;
+      this.nodes = this._buildNodesForLevel(initialLevel);
 
       this.seamPattern =
         options.seamPattern ||
         new EmberBobbin.SeamPatternSystem({
           validNodeIds: this.nodes.map((n) => n.id),
-          level: options.level || 1,
+          level: initialLevel,
         });
 
       this.threadSpool =
         options.threadSpool ||
         new EmberBobbin.ThreadSpoolSystem(config.SPOOL, {
-          level: options.level || 1,
+          level: initialLevel,
           capacity: options.spoolCapacity,
         });
 
       this.tensionSystem =
         options.threadTension ||
         new EmberBobbin.ThreadTensionSystem(config.TENSION, {
-          level: options.level || 1,
+          level: initialLevel,
           overrides: options.tensionOverrides,
         });
 
@@ -98,52 +93,77 @@
     }
 
     /**
-     * Creates a bobbin node state object.
-     * @param {string} id
-     * @param {string} label
-     * @param {number} x
-     * @param {number} y
-     * @param {number} initialRotation
+     * Builds the configured bobbin nodes for a level (2 nodes on Level 1, 3 nodes on Levels 2..5).
+     * @param {number} level
+     * @returns {Array<object>}
+     */
+    _buildNodesForLevel(level) {
+      const layoutKey = level >= 2 ? 2 : 1;
+      const layout = this.bobbinCfg.LEVEL_LAYOUTS && this.bobbinCfg.LEVEL_LAYOUTS[layoutKey];
+      if (Array.isArray(layout) && layout.length > 0) {
+        return layout.map((spec, idx) => this._createNode(spec, idx === 0));
+      }
+
+      const cx = this.playableArea.x + this.playableArea.width * 0.5;
+      const cy = this.playableArea.y + this.playableArea.height * 0.5 + this.bobbinCfg.NODE_OFFSET_Y;
+      return [
+        this._createNode({ id: 'cinder', label: 'CINDER NODE', x: cx + this.bobbinCfg.NODE_A_OFFSET_X, y: cy, initialRotation: 0 }, true),
+        this._createNode({ id: 'hearth', label: 'HEARTH NODE', x: cx + this.bobbinCfg.NODE_B_OFFSET_X, y: cy, initialRotation: Math.PI / 6 }, false),
+      ];
+    }
+
+    /**
+     * Creates a bobbin node state object from a layout specification.
+     * @param {object} spec
+     * @param {boolean} isInitialSelected
      * @returns {object}
      */
-    _createNode(id, label, x, y, initialRotation) {
+    _createNode(spec, isInitialSelected = false) {
       return {
-        id,
-        label,
-        x,
-        y,
-        outerRadius: this.bobbinCfg.OUTER_RADIUS,
-        windingRadius: this.bobbinCfg.WINDING_RADIUS,
-        coreRadius: this.bobbinCfg.CORE_RADIUS,
-        hitRadius: this.bobbinCfg.HIT_RADIUS,
-        rotation: initialRotation,
+        id: spec.id,
+        label: spec.label,
+        x: spec.x,
+        y: spec.y,
+        outerRadius: spec.outerRadius || this.bobbinCfg.OUTER_RADIUS,
+        windingRadius: spec.windingRadius || this.bobbinCfg.WINDING_RADIUS,
+        coreRadius: spec.coreRadius || this.bobbinCfg.CORE_RADIUS,
+        hitRadius: spec.hitRadius || this.bobbinCfg.HIT_RADIUS,
+        initialRotation: spec.initialRotation || 0,
+        rotation: spec.initialRotation || 0,
         angularVelocity: this.bobbinCfg.BASE_ANGULAR_VELOCITY,
         wrapProgress: 0,
         completedWraps: 0,
         wrapFlash: 0,
         hoverAmount: 0,
-        selectedAmount: id === 'cinder' ? 1 : 0,
+        selectedAmount: isInitialSelected ? 1 : 0,
         activeAmount: 0,
       };
     }
 
     /**
      * Loads a target seam pattern (by level number 1..5 or pattern object),
-     * configures matching spool capacity and tension settings, and resets state.
+     * configures matching multi-node layout, spool capacity, and tension settings.
      * @param {number | { level?: number, name?: string, sequence: string[] }} patternOrLevel
      * @param {number} [customCapacity]
      * @param {object} [tensionOverrides]
      */
     loadSeamPattern(patternOrLevel, customCapacity, tensionOverrides) {
+      const targetLevel =
+        typeof patternOrLevel === 'number'
+          ? patternOrLevel
+          : (patternOrLevel && patternOrLevel.level) || 1;
+
+      this.nodes = this._buildNodesForLevel(targetLevel);
+      this.seamPattern.setValidNodeIds(this.nodes.map((n) => n.id));
+
       if (typeof patternOrLevel === 'number') {
         this.seamPattern.loadLevelPattern(patternOrLevel);
         this.threadSpool.configureForLevel(patternOrLevel, customCapacity);
         this.tensionSystem.configureForLevel(patternOrLevel, tensionOverrides);
       } else {
         this.seamPattern.setPattern(patternOrLevel);
-        const lvl = patternOrLevel.level || 1;
-        this.threadSpool.configureForLevel(lvl, customCapacity);
-        this.tensionSystem.configureForLevel(lvl, tensionOverrides);
+        this.threadSpool.configureForLevel(targetLevel, customCapacity);
+        this.tensionSystem.configureForLevel(targetLevel, tensionOverrides);
       }
       this.reset();
     }
@@ -188,10 +208,8 @@
       this.lastInvalidReason = null;
       this._threadFlowPhase = 0;
 
-      this.nodes[0].rotation = 0;
-      this.nodes[1].rotation = Math.PI / 6;
-
       for (const node of this.nodes) {
+        node.rotation = node.initialRotation || 0;
         node.angularVelocity = this.bobbinCfg.BASE_ANGULAR_VELOCITY;
         node.wrapProgress = 0;
         node.completedWraps = 0;
@@ -294,14 +312,38 @@
       const key = event.key || '';
 
       if (!event.repeat) {
-        if (key === '1' || code === 'Digit1' || code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyA' || key === 'a' || key === 'A') {
+        if (key === '1' || code === 'Digit1') {
           if (typeof event.preventDefault === 'function') event.preventDefault();
           this.selectNodeByIndex(0);
           return true;
         }
-        if (key === '2' || code === 'Digit2' || code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyD' || key === 'd' || key === 'D') {
+        if (key === '2' || code === 'Digit2') {
           if (typeof event.preventDefault === 'function') event.preventDefault();
           this.selectNodeByIndex(1);
+          return true;
+        }
+        if (key === '3' || code === 'Digit3') {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          this.selectNodeByIndex(2);
+          return true;
+        }
+        if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyA' || key === 'a' || key === 'A') {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          if (this.nodes.length <= 2) {
+            this.selectNodeByIndex(0);
+          } else {
+            const idx = this.nodes.findIndex((n) => n.id === this.selectedNodeId);
+            this.selectNodeByIndex(idx <= 0 ? this.nodes.length - 1 : idx - 1);
+          }
+          return true;
+        }
+        if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyD' || key === 'd' || key === 'D') {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          if (this.nodes.length <= 2) {
+            this.selectNodeByIndex(1);
+          } else {
+            this.cycleSelectedNode();
+          }
           return true;
         }
         if (code === 'Tab' || key === 'Tab') {
@@ -787,9 +829,10 @@
             ? 0.95
             : 0.14;
       this._threadFlowPhase = (this._threadFlowPhase + flowSpeed * dt) % 1;
+      const avgVelocity =
+        this.nodes.reduce((sum, n) => sum + n.angularVelocity, 0) / Math.max(1, this.nodes.length);
       const meanDeltaRotation =
-        ((this.nodes[0].angularVelocity + this.nodes[1].angularVelocity) * 0.5) * dt +
-        (this.isValidWinding ? dragStep * 0.75 : 0);
+        avgVelocity * dt + (this.isValidWinding ? dragStep * 0.75 : 0);
       this.totalRevolutions += Math.abs(meanDeltaRotation) / (Math.PI * 2);
     }
 
@@ -800,14 +843,15 @@
      * @param {number} elapsed
      */
     render(ctx, elapsed) {
-      const [nodeA, nodeB] = this.nodes;
-
       this._drawMechanismHud(ctx, elapsed);
       this._drawSeamPatternStrip(ctx, elapsed);
-      this._drawSupportBridge(ctx, nodeA, nodeB);
-      this._drawThreadPaths(ctx, nodeA, nodeB, elapsed);
-      this._drawBobbinNode(ctx, nodeA, elapsed);
-      this._drawBobbinNode(ctx, nodeB, elapsed);
+      this._drawSupportBridge(ctx);
+      this._drawThreadPaths(ctx, elapsed);
+
+      for (let i = 0; i < this.nodes.length; i++) {
+        this._drawBobbinNode(ctx, this.nodes[i], elapsed, i);
+      }
+
       this.threadSpool.renderParticles(ctx);
       this.tensionSystem.renderParticles(ctx);
       this._drawControlHint(ctx);
@@ -1221,8 +1265,8 @@
           ctx.stroke();
         }
 
-        // Tile label: 1C / 2H
-        const codeLabel = isCinder ? '1·C' : '2·H';
+        // Tile label: 1·C / 2·H / 3·B
+        const codeLabel = sec.tileLabel || (sec.nodeId === 'cinder' ? '1·C' : sec.nodeId === 'bellows' ? '3·B' : '2·H');
         ctx.font = `${isCurrent || isDone ? '700' : '600'} 10px ${this.fonts.UI}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1240,40 +1284,55 @@
     }
 
     /**
-     * Draws a subtle forged iron cross-bar & stanchion mounts anchoring both nodes
-     * to the workbay backplate.
+     * Draws forged iron support rails & mounting bosses anchoring all bobbin nodes.
      * @param {CanvasRenderingContext2D} ctx
-     * @param {object} nodeA
-     * @param {object} nodeB
      */
-    _drawSupportBridge(ctx, nodeA, nodeB) {
+    _drawSupportBridge(ctx) {
+      const nodes = this.nodes;
       ctx.save();
 
-      // Rear iron axle bar connecting the two mounting bosses
-      const barGrad = ctx.createLinearGradient(0, nodeA.y - 11, 0, nodeA.y + 11);
-      barGrad.addColorStop(0, '#3e3531');
-      barGrad.addColorStop(0.5, '#251e1c');
-      barGrad.addColorStop(1, '#140f0e');
+      if (nodes.length === 2) {
+        const [nodeA, nodeB] = nodes;
+        const barGrad = ctx.createLinearGradient(0, nodeA.y - 11, 0, nodeA.y + 11);
+        barGrad.addColorStop(0, '#3e3531');
+        barGrad.addColorStop(0.5, '#251e1c');
+        barGrad.addColorStop(1, '#140f0e');
 
-      ctx.fillStyle = barGrad;
-      ctx.fillRect(nodeA.x, nodeA.y - 9, nodeB.x - nodeA.x, 18);
-      ctx.strokeStyle = 'rgba(216, 155, 75, 0.16)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(nodeA.x, nodeA.y - 9, nodeB.x - nodeA.x, 18);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(nodeA.x, nodeA.y - 9, nodeB.x - nodeA.x, 18);
+        ctx.strokeStyle = 'rgba(216, 155, 75, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(nodeA.x, nodeA.y - 9, nodeB.x - nodeA.x, 18);
 
-      // Center tension guide collar on bridge
-      const midX = (nodeA.x + nodeB.x) * 0.5;
-      const midY = (nodeA.y + nodeB.y) * 0.5;
-      EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, midX - 18, midY - 14, 36, 28, 4);
-      ctx.fillStyle = '#2b2320';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(216, 155, 75, 0.28)';
-      ctx.stroke();
-
-      // Node mounting backplates
-      for (const node of [nodeA, nodeB]) {
+        const midX = (nodeA.x + nodeB.x) * 0.5;
+        const midY = (nodeA.y + nodeB.y) * 0.5;
+        EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, midX - 18, midY - 14, 36, 28, 4);
+        ctx.fillStyle = '#2b2320';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(216, 155, 75, 0.28)';
+        ctx.stroke();
+      } else {
+        // Multi-node forged iron frame connecting each adjacent node pair
+        ctx.strokeStyle = '#2a221f';
+        ctx.lineWidth = 14;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.arc(node.x, node.y, node.outerRadius + 10, 0, Math.PI * 2);
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          if (i === 0) ctx.moveTo(n.x, n.y);
+          else ctx.lineTo(n.x, n.y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(216, 155, 75, 0.18)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      for (const node of nodes) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.outerRadius + 9, 0, Math.PI * 2);
         ctx.fillStyle = '#1b1412';
         ctx.fill();
         ctx.strokeStyle = 'rgba(185, 174, 164, 0.16)';
@@ -1285,27 +1344,17 @@
     }
 
     /**
-     * Draws upper and lower glowing ember thread paths connecting the two nodes,
-     * visually responding to threadTension and active winding flow.
+     * Draws glowing ember thread paths connecting all bobbin nodes in the active layout,
+     * visually responding to threadTension, strain, snapping, and winding flow.
      * @param {CanvasRenderingContext2D} ctx
-     * @param {object} nodeA
-     * @param {object} nodeB
      * @param {number} elapsed
      */
-    _drawThreadPaths(ctx, nodeA, nodeB, elapsed) {
-      const dx = nodeB.x - nodeA.x;
-      const dy = nodeB.y - nodeA.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const nx = -dy / dist;
-      const ny = dx / dist;
-
-      const rA = this._getEffectiveWindingRadius(nodeA);
-      const rB = this._getEffectiveWindingRadius(nodeB);
+    _drawThreadPaths(ctx, elapsed) {
+      const nodes = this.nodes;
       const isSpoolEmpty = this.threadSpool.isEmpty();
       const isSnapped = this.tensionSystem.isSnapped;
       const isExcessive = this.tensionSystem.isExcessive();
 
-      // Slack decreases as threadTension increases; excessive tension introduces strain vibration
       const slack = Math.max(0, 1 - this.threadTension);
       const vibration =
         !isSpoolEmpty && !isSnapped && isExcessive
@@ -1314,24 +1363,70 @@
             ? Math.sin(elapsed * 40) * (this.threadTension - 0.55) * 1.8
             : 0;
 
-      const paths = [
-        {
-          ax: nodeA.x - nx * rA,
-          ay: nodeA.y - ny * rA,
-          bx: nodeB.x - nx * rB,
-          by: nodeB.y - ny * rB,
-          sag: slack * 16 + vibration,
-          flowDir: 1,
-        },
-        {
-          ax: nodeA.x + nx * rA,
-          ay: nodeA.y + ny * rA,
-          bx: nodeB.x + nx * rB,
-          by: nodeB.y + ny * rB,
-          sag: slack * 24 - vibration * 0.7,
-          flowDir: -1,
-        },
-      ];
+      const paths = [];
+      if (nodes.length === 2) {
+        const [nodeA, nodeB] = nodes;
+        const dx = nodeB.x - nodeA.x;
+        const dy = nodeB.y - nodeA.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nx = -dy / dist;
+        const ny = dx / dist;
+        const rA = this._getEffectiveWindingRadius(nodeA);
+        const rB = this._getEffectiveWindingRadius(nodeB);
+
+        paths.push(
+          {
+            ax: nodeA.x - nx * rA,
+            ay: nodeA.y - ny * rA,
+            bx: nodeB.x - nx * rB,
+            by: nodeB.y - ny * rB,
+            sag: slack * 16 + vibration,
+            flowDir: 1,
+          },
+          {
+            ax: nodeA.x + nx * rA,
+            ay: nodeA.y + ny * rA,
+            bx: nodeB.x + nx * rB,
+            by: nodeB.y + ny * rB,
+            sag: slack * 24 - vibration * 0.7,
+            flowDir: -1,
+          }
+        );
+      } else {
+        // Multi-node closed filament loop connecting every adjacent pair
+        const cx = nodes.reduce((s, n) => s + n.x, 0) / nodes.length;
+        const cy = nodes.reduce((s, n) => s + n.y, 0) / nodes.length;
+
+        for (let i = 0; i < nodes.length; i++) {
+          const nA = nodes[i];
+          const nB = nodes[(i + 1) % nodes.length];
+          const dx = nB.x - nA.x;
+          const dy = nB.y - nA.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          let nx = -dy / dist;
+          let ny = dx / dist;
+
+          // Push tangent normal outward from polygon centroid
+          const midX = (nA.x + nB.x) * 0.5;
+          const midY = (nA.y + nB.y) * 0.5;
+          if (nx * (midX - cx) + ny * (midY - cy) < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+
+          const rA = this._getEffectiveWindingRadius(nA);
+          const rB = this._getEffectiveWindingRadius(nB);
+
+          paths.push({
+            ax: nA.x + nx * rA,
+            ay: nA.y + ny * rA,
+            bx: nB.x + nx * rB,
+            by: nB.y + ny * rB,
+            sag: slack * 14 + (i % 2 === 0 ? vibration : -vibration * 0.8),
+            flowDir: 1,
+          });
+        }
+      }
 
       ctx.save();
 
@@ -1444,7 +1539,7 @@
      * @param {object} node
      * @param {number} elapsed
      */
-    _drawBobbinNode(ctx, node, elapsed) {
+    _drawBobbinNode(ctx, node, elapsed, nodeIndex = 0) {
       const {
         x,
         y,
@@ -1658,7 +1753,9 @@
       ctx.restore();
 
       // Subtle node nameplate & sequence / warning status badge beneath spool
-      const keyTag = node.id === 'cinder' ? '[1]' : '[2]';
+      const keyTag = `[${nodeIndex + 1}]`;
+      const nameOffsetY = outerRadius <= 40 ? outerRadius + 22 : outerRadius + 28;
+      const badgeOffsetY = outerRadius <= 40 ? outerRadius + 35 : outerRadius + 43;
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1666,7 +1763,7 @@
         activeAmount > 0.2 || selectedAmount > 0.5 || hoverAmount > 0.2
           ? this.palette.emberCore
           : 'rgba(196, 180, 165, 0.62)';
-      ctx.fillText(`${keyTag} ${node.label}`, 0, outerRadius + 28);
+      ctx.fillText(`${keyTag} ${node.label}`, 0, nameOffsetY);
 
       let badgeText = '';
       let badgeColor = 'rgba(216, 155, 75, 0.85)';
@@ -1686,7 +1783,7 @@
       if (badgeText) {
         ctx.font = `600 9px ${this.fonts.UI}`;
         ctx.fillStyle = badgeColor;
-        ctx.fillText(badgeText, 0, outerRadius + 43);
+        ctx.fillText(badgeText, 0, badgeOffsetY);
       }
 
       ctx.restore();
@@ -1742,13 +1839,14 @@
      */
     _drawControlHint(ctx) {
       const { x, y, width, height } = this.playableArea;
+      const keyRange = this.nodes.length >= 3 ? '1-3' : '1-2';
       ctx.save();
       ctx.font = `500 11px ${this.fonts.UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(196, 180, 165, 0.56)';
       ctx.fillText(
-        'FOLLOW SEAM PATTERN (CLICK / 1-2 / A-D / TAB)   ·   HOLD SPACE / W OR DRAG CLOCKWISE TO WIND',
+        `FOLLOW SEAM PATTERN (CLICK / ${keyRange} / A-D / TAB)   ·   HOLD SPACE / W OR DRAG CLOCKWISE TO WIND`,
         x + width * 0.5,
         y + height - 20
       );

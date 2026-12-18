@@ -15,35 +15,41 @@
     }),
     2: Object.freeze({
       level: 2,
-      name: 'DOUBLE ANVIL LOCK',
-      sequence: Object.freeze(['cinder', 'cinder', 'hearth', 'cinder', 'cinder', 'hearth']),
+      name: 'BURNING BELLOWS WEAVE',
+      sequence: Object.freeze(['cinder', 'bellows', 'hearth', 'cinder', 'bellows', 'bellows', 'hearth']),
     }),
     3: Object.freeze({
       level: 3,
       name: 'TWIN HEARTH HEM',
-      sequence: Object.freeze(['cinder', 'hearth', 'hearth', 'cinder', 'hearth', 'hearth', 'cinder']),
+      sequence: Object.freeze(['cinder', 'hearth', 'bellows', 'hearth', 'cinder', 'bellows', 'hearth', 'cinder']),
     }),
     4: Object.freeze({
       level: 4,
       name: 'EMBER HERRINGBONE',
-      sequence: Object.freeze(['cinder', 'cinder', 'hearth', 'hearth', 'cinder', 'hearth', 'cinder', 'hearth']),
+      sequence: Object.freeze(['cinder', 'cinder', 'bellows', 'hearth', 'bellows', 'cinder', 'hearth', 'hearth', 'bellows']),
     }),
     5: Object.freeze({
       level: 5,
       name: 'MASTER FORGE BRAID',
       sequence: Object.freeze([
         'cinder',
+        'bellows',
         'hearth',
         'cinder',
-        'cinder',
-        'hearth',
-        'hearth',
-        'cinder',
+        'bellows',
+        'bellows',
         'hearth',
         'cinder',
         'hearth',
+        'bellows',
       ]),
     }),
+  });
+
+  const NODE_DISPLAY_META = Object.freeze({
+    cinder: Object.freeze({ shortCode: '1', label: 'CINDER', tileLabel: '1·C' }),
+    hearth: Object.freeze({ shortCode: '2', label: 'HEARTH', tileLabel: '2·H' }),
+    bellows: Object.freeze({ shortCode: '3', label: 'BELLOWS', tileLabel: '3·B' }),
   });
 
   /**
@@ -155,11 +161,26 @@
     }
 
     /**
+     * Updates allowed node IDs (e.g., 2 nodes on Level 1, 3 nodes on Levels 2..5).
+     * @param {string[]} nodeIds
+     */
+    setValidNodeIds(nodeIds) {
+      if (Array.isArray(nodeIds) && nodeIds.length > 0) {
+        this.validNodeIds = [...nodeIds];
+      }
+    }
+
+    /**
      * Loads the preset seam pattern for a level (1..5) and resets progress.
      * @param {number} level
      */
     loadLevelPattern(level) {
       const pattern = SeamPatternSystem.getPresetForLevel(level);
+      for (const id of pattern.sequence) {
+        if (!this.validNodeIds.includes(id)) {
+          this.validNodeIds.push(id);
+        }
+      }
       this.setPattern(pattern);
     }
 
@@ -184,14 +205,22 @@
       this.correctCount = 0;
       this.mistakeCount = 0;
 
-      this.sections = pattern.sequence.map((nodeId, index) => ({
-        index,
-        nodeId,
-        shortCode: nodeId === 'cinder' ? '1' : '2',
-        label: nodeId === 'cinder' ? 'CINDER' : 'HEARTH',
-        status: index === 0 ? 'current' : 'remaining',
-        flash: 0,
-      }));
+      this.sections = pattern.sequence.map((nodeId, index) => {
+        const meta = NODE_DISPLAY_META[nodeId] || {
+          shortCode: String(index + 1),
+          label: nodeId.toUpperCase(),
+          tileLabel: nodeId.slice(0, 2).toUpperCase(),
+        };
+        return {
+          index,
+          nodeId,
+          shortCode: meta.shortCode,
+          label: meta.label,
+          tileLabel: meta.tileLabel,
+          status: index === 0 ? 'current' : 'remaining',
+          flash: 0,
+        };
+      });
 
       this.feedback = {
         status: 'idle',
@@ -292,7 +321,8 @@
       }
 
       if (nodeId !== expectedNodeId) {
-        const expectedLabel = expectedNodeId === 'cinder' ? '[1] CINDER' : '[2] HEARTH';
+        const meta = NODE_DISPLAY_META[expectedNodeId];
+        const expectedLabel = meta ? `[${meta.shortCode}] ${meta.label}` : expectedNodeId.toUpperCase();
         return {
           valid: false,
           reason: `USE ${expectedLabel}`,

@@ -37,6 +37,17 @@
       OPTIMAL_TENSION_MIN: 0.55,
       OPTIMAL_TENSION_MAX: 0.88,
       WRAP_SPEED: 0.88,
+      LEVEL_LAYOUTS: Object.freeze({
+        1: Object.freeze([
+          Object.freeze({ id: 'cinder', label: 'CINDER NODE', x: 478, y: 364, outerRadius: 48, windingRadius: 31, coreRadius: 18, hitRadius: 58, initialRotation: 0 }),
+          Object.freeze({ id: 'hearth', label: 'HEARTH NODE', x: 802, y: 364, outerRadius: 48, windingRadius: 31, coreRadius: 18, hitRadius: 58, initialRotation: Math.PI / 6 }),
+        ]),
+        2: Object.freeze([
+          Object.freeze({ id: 'cinder', label: 'CINDER NODE', x: 474, y: 404, outerRadius: 36, windingRadius: 24, coreRadius: 14, hitRadius: 48, initialRotation: 0 }),
+          Object.freeze({ id: 'hearth', label: 'HEARTH NODE', x: 806, y: 404, outerRadius: 36, windingRadius: 24, coreRadius: 14, hitRadius: 48, initialRotation: Math.PI / 6 }),
+          Object.freeze({ id: 'bellows', label: 'BELLOWS NODE', x: 640, y: 336, outerRadius: 36, windingRadius: 24, coreRadius: 14, hitRadius: 48, initialRotation: Math.PI / 3 }),
+        ]),
+      }),
     }),
 
     SPOOL: Object.freeze({
@@ -44,10 +55,17 @@
       LOW_THRESHOLD_RATIO: 0.25,
       LEVEL_CAPACITIES: Object.freeze({
         1: 60,
-        2: 80,
+        2: 55,
         3: 90,
         4: 105,
         5: 125,
+      }),
+      LEVEL_CONSUMPTION: Object.freeze({
+        1: 10,
+        2: 7,
+        3: 10,
+        4: 10,
+        5: 10,
       }),
     }),
 
@@ -59,8 +77,8 @@
       }),
       2: Object.freeze({
         id: 2,
-        title: 'BELLOWS RHYTHM',
-        subtitle: 'LOCKED STITCHES & DRAFTS',
+        title: 'THE BURNING BELLOWS',
+        subtitle: 'MULTI-NODE & CHARCOAL DRAFTS',
       }),
       3: Object.freeze({
         id: 3,
@@ -237,13 +255,13 @@
         }),
         2: Object.freeze({
           enabled: true,
-          maxDrafts: 1,
-          speed: 44,
-          radius: 50,
-          intensity: 0.45,
-          tensionPenaltyRate: 0.14,
-          spoolPenaltyRate: 2.0,
-          spawnInterval: 2.2,
+          maxDrafts: 2,
+          speed: 48,
+          radius: 46,
+          intensity: 0.55,
+          tensionPenaltyRate: 0.16,
+          spoolPenaltyRate: 2.2,
+          spawnInterval: 2.0,
           draftLifetime: 7.5,
         }),
         3: Object.freeze({
