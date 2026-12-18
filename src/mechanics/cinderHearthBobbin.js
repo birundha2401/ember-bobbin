@@ -16,8 +16,9 @@
 
   /**
    * Two-node cinder-hearth bobbin mechanism rendered inside the Forge Workbay.
-   * Tracks bobbin rotation, thread tension, and winding progress while exposing
-   * clean pointer-interaction hooks without spool depletion or level logic.
+   * Supports tensioned thread winding around alternating nodes, animated thread
+   * wrapping, visual tension & progress displays, and invalid sequence guards,
+   * without spool depletion.
    */
   class CinderHearthBobbin {
     /**
@@ -38,13 +39,17 @@
         this._createNode('hearth', 'HEARTH NODE', cx + this.bobbinCfg.NODE_B_OFFSET_X, cy, Math.PI / 6),
       ];
 
-      // Core mechanism state variables (ready for future gameplay systems)
+      // Core thread-winding state variables (no spool depletion)
       this.threadTension = this.bobbinCfg.BASE_TENSION;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
       this.windingProgress = 0;
+      this.totalValidWraps = 0;
+      this.completedCycles = 0;
       this.totalRevolutions = 0;
+      this.expectedNodeId = this.nodes[0].id;
+      this.isValidWinding = false;
 
-      // Player selection & winding control state
+      // Player selection & input state
       this.hoveredNodeId = null;
       this.selectedNodeId = this.nodes[0].id;
       this.activeNodeId = null;
@@ -54,6 +59,14 @@
       this._heldWindKeys = new Set();
       this._lastDragAngle = null;
       this._dragAngularDelta = 0;
+      this._reverseDragAccum = 0;
+      this._awaitingNodeSwitch = false;
+
+      // Invalid sequence visual feedback
+      this.invalidNodeId = null;
+      this.invalidTimer = 0;
+      this.lastInvalidReason = null;
+      this._threadFlowPhase = 0;
     }
 
     /**
@@ -77,6 +90,9 @@
         hitRadius: this.bobbinCfg.HIT_RADIUS,
         rotation: initialRotation,
         angularVelocity: this.bobbinCfg.BASE_ANGULAR_VELOCITY,
+        wrapProgress: 0,
+        completedWraps: 0,
+        wrapFlash: 0,
         hoverAmount: 0,
         selectedAmount: id === 'cinder' ? 1 : 0,
         activeAmount: 0,
@@ -90,14 +106,25 @@
       this.threadTension = this.bobbinCfg.BASE_TENSION;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
       this.windingProgress = 0;
+      this.totalValidWraps = 0;
+      this.completedCycles = 0;
       this.totalRevolutions = 0;
+      this.expectedNodeId = this.nodes[0].id;
+      this.selectedNodeId = this.nodes[0].id;
+      this.isValidWinding = false;
+      this.invalidNodeId = null;
+      this.invalidTimer = 0;
+      this.lastInvalidReason = null;
+      this._threadFlowPhase = 0;
 
       this.nodes[0].rotation = 0;
       this.nodes[1].rotation = Math.PI / 6;
-      this.selectedNodeId = this.nodes[0].id;
 
       for (const node of this.nodes) {
         node.angularVelocity = this.bobbinCfg.BASE_ANGULAR_VELOCITY;
+        node.wrapProgress = 0;
+        node.completedWraps = 0;
+        node.wrapFlash = 0;
         node.hoverAmount = 0;
         node.selectedAmount = node.id === this.selectedNodeId ? 1 : 0;
         node.activeAmount = 0;
@@ -113,11 +140,14 @@
       this.hoveredNodeId = null;
       this.activeNodeId = null;
       this.isInteracting = false;
+      this.isValidWinding = false;
       this.isMouseWinding = false;
       this.isKeyboardWinding = false;
       this._heldWindKeys.clear();
       this._lastDragAngle = null;
       this._dragAngularDelta = 0;
+      this._reverseDragAccum = 0;
+      this._awaitingNodeSwitch = false;
       this.targetTension = this.bobbinCfg.BASE_TENSION;
     }
 
@@ -135,10 +165,11 @@
         return false;
       }
 
-      this.selectedNodeId = targetNode.id;
-      if (this.isKeyboardWinding && !this.isMouseWinding) {
-        this.activeNodeId = targetNode.id;
+      if (this.selectedNodeId !== targetNode.id) {
+        this._awaitingNodeSwitch = false;
       }
+      this.selectedNodeId = targetNode.id;
+      this._syncInteractionState();
       return true;
     }
 
@@ -211,7 +242,14 @@
         if (!this.selectedNodeId || !this._getNodeById(this.selectedNodeId)) {
           return false;
         }
+
+        const isNewPress = !this._heldWindKeys.has(windKey) && !event.repeat;
         this._heldWindKeys.add(windKey);
+
+        if (isNewPress && this.selectedNodeId !== this.expectedNodeId) {
+          this._triggerInvalidSequence(this.selectedNodeId, 'ALTERNATE NODE');
+        }
+
         this._syncInteractionState();
         return true;
       }
@@ -229,26 +267,47 @@
       if (!windKey) return false;
 
       this._heldWindKeys.delete(windKey);
+      if (this._heldWindKeys.size === 0 && !this.isMouseWinding) {
+        this._awaitingNodeSwitch = false;
+      }
       this._syncInteractionState();
       return true;
     }
 
     /**
-     * Reconciles mouse and keyboard winding states into unified interaction flags.
+     * Records an invalid winding sequence attempt without advancing winding progress.
+     * @param {string} nodeId
+     * @param {string} reason
+     */
+    _triggerInvalidSequence(nodeId, reason) {
+      this.invalidNodeId = nodeId;
+      this.invalidTimer = 0.65;
+      this.lastInvalidReason = reason;
+    }
+
+    /**
+     * Reconciles mouse, keyboard, and sequence validation into active winding flags.
      */
     _syncInteractionState() {
       this.isKeyboardWinding = this._heldWindKeys.size > 0 && Boolean(this._getNodeById(this.selectedNodeId));
       this.isInteracting = this.isMouseWinding || this.isKeyboardWinding;
 
-      if (this.isMouseWinding && this.activeNodeId) {
-        this.targetTension = this.bobbinCfg.INTERACT_TENSION;
+      if (this.isMouseWinding && this.selectedNodeId) {
+        this.activeNodeId = this.selectedNodeId;
       } else if (this.isKeyboardWinding && this.selectedNodeId) {
         this.activeNodeId = this.selectedNodeId;
-        this.targetTension = this.bobbinCfg.INTERACT_TENSION;
       } else {
         this.activeNodeId = null;
-        this.targetTension = this.bobbinCfg.BASE_TENSION;
       }
+
+      this.isValidWinding =
+        this.isInteracting &&
+        !this._awaitingNodeSwitch &&
+        this.activeNodeId === this.expectedNodeId;
+
+      this.targetTension = this.isValidWinding
+        ? this.bobbinCfg.INTERACT_TENSION
+        : this.bobbinCfg.BASE_TENSION;
     }
 
     /**
@@ -270,7 +329,7 @@
     }
 
     /**
-     * Updates hover/drag tracking for mouse node selection and rotary winding.
+     * Updates hover/drag tracking for mouse node selection and forward rotary winding.
      * @param {number} x
      * @param {number} y
      * @returns {string} Desired CSS cursor.
@@ -284,7 +343,18 @@
             let delta = angle - this._lastDragAngle;
             if (delta > Math.PI) delta -= Math.PI * 2;
             if (delta < -Math.PI) delta += Math.PI * 2;
-            this._dragAngularDelta += delta;
+
+            if (delta > 0) {
+              this._dragAngularDelta += delta;
+              this._reverseDragAccum = Math.max(0, this._reverseDragAccum - delta);
+            } else if (delta < -0.02) {
+              // Prevent backward/reverse winding sequences
+              this._reverseDragAccum += Math.abs(delta);
+              if (this._reverseDragAccum > 0.35) {
+                this._triggerInvalidSequence(activeNode.id, 'WIND FORWARD');
+                this._reverseDragAccum = 0;
+              }
+            }
           }
           this._lastDragAngle = angle;
           return 'grabbing';
@@ -297,15 +367,19 @@
     }
 
     /**
-     * Selects a valid bobbin node and begins mouse winding/grabbing.
+     * Selects a valid bobbin node and begins mouse winding if it matches the sequence.
      * Ignores clicks outside valid node bounds.
      * @param {number} x
      * @param {number} y
-     * @returns {boolean} True if a valid node was selected and grabbed.
+     * @returns {boolean} True if a valid node was clicked.
      */
     onPointerDown(x, y) {
       const hit = this.hitTestNode(x, y);
       if (!hit) return false;
+
+      if (this.selectedNodeId !== hit.id) {
+        this._awaitingNodeSwitch = false;
+      }
 
       this.hoveredNodeId = hit.id;
       this.selectedNodeId = hit.id;
@@ -313,6 +387,12 @@
       this.isMouseWinding = true;
       this._lastDragAngle = Math.atan2(y - hit.y, x - hit.x);
       this._dragAngularDelta = 0;
+      this._reverseDragAccum = 0;
+
+      if (hit.id !== this.expectedNodeId) {
+        this._triggerInvalidSequence(hit.id, 'ALTERNATE NODE');
+      }
+
       this._syncInteractionState();
       return true;
     }
@@ -328,6 +408,10 @@
 
       this.isMouseWinding = false;
       this._lastDragAngle = null;
+      this._reverseDragAccum = 0;
+      if (this._heldWindKeys.size === 0) {
+        this._awaitingNodeSwitch = false;
+      }
       this._syncInteractionState();
 
       const hit = this.hitTestNode(x, y);
@@ -340,7 +424,7 @@
      * @param {number} value
      */
     setTargetTension(value) {
-      this.targetTension = clamp(value, 0, 1);
+      this.targetTension = clamp(value, 0, this.bobbinCfg.MAX_TENSION);
     }
 
     /**
@@ -349,7 +433,7 @@
      */
     applyAngularImpulse(impulse) {
       for (const node of this.nodes) {
-        node.angularVelocity = clamp(node.angularVelocity + impulse, -8, 8);
+        node.angularVelocity = clamp(node.angularVelocity + impulse, 0, 8);
       }
     }
 
@@ -361,17 +445,25 @@
       return {
         threadTension: this.threadTension,
         windingProgress: this.windingProgress,
+        totalValidWraps: this.totalValidWraps,
+        completedCycles: this.completedCycles,
         totalRevolutions: this.totalRevolutions,
+        expectedNodeId: this.expectedNodeId,
+        isValidWinding: this.isValidWinding,
         isInteracting: this.isInteracting,
         isMouseWinding: this.isMouseWinding,
         isKeyboardWinding: this.isKeyboardWinding,
         hoveredNodeId: this.hoveredNodeId,
         selectedNodeId: this.selectedNodeId,
         activeNodeId: this.activeNodeId,
+        invalidNodeId: this.invalidNodeId,
+        lastInvalidReason: this.lastInvalidReason,
         nodes: this.nodes.map((n) => ({
           id: n.id,
           rotation: n.rotation,
           angularVelocity: n.angularVelocity,
+          wrapProgress: n.wrapProgress,
+          completedWraps: n.completedWraps,
         })),
       };
     }
@@ -385,64 +477,270 @@
     }
 
     /**
-     * Advances bobbin rotation, thread tension smoothing, and winding progress.
+     * Advances bobbin rotation, animated thread wrapping, tension, and valid winding progress.
      * @param {number} dt
      */
     update(dt) {
-      const windingActive = this.isInteracting;
+      this._syncInteractionState();
 
-      // Smoothly interpolate thread tension toward target
-      const tensionRate = windingActive ? 7.5 : 3.5;
-      this.threadTension +=
-        (this.targetTension - this.threadTension) * Math.min(1, dt * tensionRate);
-      this.threadTension = clamp(this.threadTension, 0, 1);
-
-      const targetVelocity = windingActive
-        ? this.bobbinCfg.INTERACT_ANGULAR_VELOCITY
-        : this.bobbinCfg.BASE_ANGULAR_VELOCITY;
+      if (this.invalidTimer > 0) {
+        this.invalidTimer = Math.max(0, this.invalidTimer - dt);
+        if (this.invalidTimer === 0) {
+          this.invalidNodeId = null;
+          this.lastInvalidReason = null;
+        }
+      }
 
       const dragStep = this._dragAngularDelta;
       this._dragAngularDelta = 0;
 
+      // Tension rises with valid activation & forward rotary drag, relaxing gently when idle
+      const dragTensionBoost = this.isValidWinding ? Math.min(0.2, dragStep * 0.45) : 0;
+      const desiredTension = clamp(
+        this.targetTension + dragTensionBoost,
+        0,
+        this.bobbinCfg.MAX_TENSION
+      );
+      const tensionRate = this.isValidWinding ? 7.5 : 3.2;
+      this.threadTension += (desiredTension - this.threadTension) * Math.min(1, dt * tensionRate);
+      this.threadTension = clamp(this.threadTension, 0, 1);
+
+      const targetVelocity = this.isValidWinding
+        ? this.bobbinCfg.INTERACT_ANGULAR_VELOCITY
+        : this.bobbinCfg.BASE_ANGULAR_VELOCITY;
+
       for (const node of this.nodes) {
         const isHovered = this.hoveredNodeId === node.id;
         const isSelected = this.selectedNodeId === node.id;
-        const isActive = this.activeNodeId === node.id && windingActive;
+        const isActive = this.activeNodeId === node.id && this.isValidWinding;
 
         node.hoverAmount += ((isHovered || isActive ? 1 : 0) - node.hoverAmount) * Math.min(1, dt * 12);
         node.selectedAmount += ((isSelected ? 1 : 0) - node.selectedAmount) * Math.min(1, dt * 12);
         node.activeAmount += ((isActive ? 1 : 0) - node.activeAmount) * Math.min(1, dt * 14);
+        node.wrapFlash = Math.max(0, node.wrapFlash - dt * 2.2);
 
-        node.angularVelocity +=
-          (targetVelocity - node.angularVelocity) * Math.min(1, dt * 7);
+        node.angularVelocity += (targetVelocity - node.angularVelocity) * Math.min(1, dt * 7);
 
-        node.rotation += node.angularVelocity * dt + dragStep * 0.65;
+        const validDragRotation = this.isValidWinding ? dragStep * 0.75 : 0;
+        node.rotation += node.angularVelocity * dt + validDragRotation;
       }
 
-      // Advance winding progress continuously from coupled rotation (no spool depletion)
+      // Advance animated thread wrapping and windingProgress ONLY on valid activations
+      if (this.isValidWinding && this.activeNodeId) {
+        const activeNode = this._getNodeById(this.activeNodeId);
+        if (activeNode) {
+          const wrapDelta =
+            this.bobbinCfg.WRAP_SPEED * dt + (dragStep > 0 ? dragStep / (Math.PI * 2) : 0);
+
+          const prevWrap = activeNode.wrapProgress;
+          const nextWrap = prevWrap + wrapDelta;
+          const clampedAdvance = Math.min(1, nextWrap) - prevWrap;
+
+          // Progress rises proportionally per valid wrap pass
+          const passWeight = 1 / this.bobbinCfg.WRAPS_PER_CYCLE;
+          this.windingProgress += clampedAdvance * passWeight;
+
+          if (nextWrap >= 1) {
+            activeNode.wrapProgress = 0;
+            activeNode.completedWraps += 1;
+            activeNode.wrapFlash = 1;
+            this.totalValidWraps += 1;
+
+            if (this.windingProgress >= 0.999) {
+              this.completedCycles += 1;
+              this.windingProgress = 0;
+            }
+
+            // Alternate expected node for the next valid wrap pass
+            this.expectedNodeId = activeNode.id === 'cinder' ? 'hearth' : 'cinder';
+            this._awaitingNodeSwitch = true;
+            this._syncInteractionState();
+          } else {
+            activeNode.wrapProgress = nextWrap;
+          }
+        }
+      }
+
+      // Visual flow along connecting thread filaments & cumulative mechanical rotation
+      const flowSpeed = this.isValidWinding ? 0.95 : 0.14;
+      this._threadFlowPhase = (this._threadFlowPhase + flowSpeed * dt) % 1;
       const meanDeltaRotation =
         ((this.nodes[0].angularVelocity + this.nodes[1].angularVelocity) * 0.5) * dt +
-        Math.abs(dragStep) * 0.65;
-      const revDelta = Math.abs(meanDeltaRotation) / (Math.PI * 2);
-
-      this.totalRevolutions += revDelta;
-      this.windingProgress = (this.windingProgress + revDelta * this.bobbinCfg.WINDING_RATE * Math.PI * 2) % 1;
+        (this.isValidWinding ? dragStep * 0.75 : 0);
+      this.totalRevolutions += Math.abs(meanDeltaRotation) / (Math.PI * 2);
     }
 
     /**
-     * Renders mounting brackets, connected thread paths, rotating bobbin nodes,
-     * and unobtrusive control prompts inside the Forge Workbay.
+     * Renders gauges, mounting brackets, thread paths, rotating & wrapping bobbin nodes,
+     * and unobtrusive controls legend inside the Forge Workbay.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
     render(ctx, elapsed) {
       const [nodeA, nodeB] = this.nodes;
 
+      this._drawMechanismHud(ctx, elapsed);
       this._drawSupportBridge(ctx, nodeA, nodeB);
       this._drawThreadPaths(ctx, nodeA, nodeB, elapsed);
       this._drawBobbinNode(ctx, nodeA, elapsed);
       this._drawBobbinNode(ctx, nodeB, elapsed);
       this._drawControlHint(ctx);
+    }
+
+    /**
+     * Displays live Thread Tension and Winding Progress meters in the upper workbay.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} elapsed
+     */
+    _drawMechanismHud(ctx, elapsed) {
+      const { x, y, width } = this.playableArea;
+      const cx = x + width * 0.5;
+      const panelW = 528;
+      const panelH = 68;
+      const panelX = cx - panelW * 0.5;
+      const panelY = y + 18;
+
+      ctx.save();
+
+      EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, panelX, panelY, panelW, panelH, 7);
+      ctx.fillStyle = 'rgba(18, 11, 9, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(216, 155, 75, 0.24)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Left meter: Thread Tension with optimal ember zone
+      const tensionX = panelX + 20;
+      const meterW = 228;
+      const barY = panelY + 37;
+      const barH = 12;
+
+      this._drawTensionMeter(ctx, tensionX, panelY + 18, barY, meterW, barH, elapsed);
+
+      // Right meter: Winding Progress across valid activations
+      const progressX = panelX + panelW - meterW - 20;
+      this._drawProgressMeter(ctx, progressX, panelY + 18, barY, meterW, barH);
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws the Thread Tension bar with optimal sweet-spot band and status readout.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} x
+     * @param {number} labelY
+     * @param {number} barY
+     * @param {number} w
+     * @param {number} h
+     * @param {number} elapsed
+     */
+    _drawTensionMeter(ctx, x, labelY, barY, w, h, elapsed) {
+      const optMin = this.bobbinCfg.OPTIMAL_TENSION_MIN;
+      const optMax = this.bobbinCfg.OPTIMAL_TENSION_MAX;
+      const tension = this.threadTension;
+
+      let statusLabel = 'SLACK';
+      let statusColor = this.palette.ashText;
+      if (tension >= optMin && tension <= optMax) {
+        statusLabel = 'TAUT · OPTIMAL';
+        statusColor = this.palette.emberCore;
+      } else if (tension > optMax) {
+        statusLabel = 'HIGH TENSION';
+        statusColor = this.palette.emberHot;
+      }
+
+      ctx.font = `600 10px ${this.fonts.UI}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = this.palette.ashText;
+      ctx.fillText('THREAD TENSION', x, labelY);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = statusColor;
+      ctx.fillText(`${statusLabel} (${Math.round(tension * 100)}%)`, x + w, labelY);
+
+      // Track background
+      ctx.fillStyle = '#120b09';
+      ctx.fillRect(x, barY, w, h);
+
+      // Optimal tension zone band
+      ctx.fillStyle = 'rgba(216, 155, 75, 0.2)';
+      ctx.fillRect(x + w * optMin, barY + 1, w * (optMax - optMin), h - 2);
+
+      // Tension fill bar
+      const fillW = Math.max(0, Math.min(w, w * tension));
+      const barGrad = ctx.createLinearGradient(x, barY, x + w, barY);
+      barGrad.addColorStop(0, '#9e320b');
+      barGrad.addColorStop(0.55, '#ff8e28');
+      barGrad.addColorStop(1, '#fff0b2');
+      ctx.fillStyle = barGrad;
+      ctx.fillRect(x + 1, barY + 1, Math.max(0, fillW - 2), h - 2);
+
+      // Needle marker
+      const markerX = x + fillW;
+      const pulse = 0.85 + 0.15 * Math.sin(elapsed * 8);
+      ctx.fillStyle = `rgba(255, 244, 198, ${pulse.toFixed(2)})`;
+      ctx.fillRect(markerX - 1.5, barY - 2, 3, h + 4);
+
+      ctx.strokeStyle = 'rgba(185, 174, 164, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, barY, w, h);
+    }
+
+    /**
+     * Draws the Winding Progress bar and valid wrap counter.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} x
+     * @param {number} labelY
+     * @param {number} barY
+     * @param {number} w
+     * @param {number} h
+     */
+    _drawProgressMeter(ctx, x, labelY, barY, w, h) {
+      const pct = Math.round(this.windingProgress * 100);
+      const wrapStep = (this.totalValidWraps % this.bobbinCfg.WRAPS_PER_CYCLE);
+
+      ctx.font = `600 10px ${this.fonts.UI}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = this.palette.ashText;
+      ctx.fillText('WINDING PROGRESS', x, labelY);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = this.palette.goldTrim;
+      ctx.fillText(
+        `WRAPS ${wrapStep}/${this.bobbinCfg.WRAPS_PER_CYCLE} · ${pct}%`,
+        x + w,
+        labelY
+      );
+
+      // Track background
+      ctx.fillStyle = '#120b09';
+      ctx.fillRect(x, barY, w, h);
+
+      // Fill bar
+      const fillW = Math.max(0, Math.min(w, w * this.windingProgress));
+      const progGrad = ctx.createLinearGradient(x, barY, x + w, barY);
+      progGrad.addColorStop(0, '#c75414');
+      progGrad.addColorStop(0.7, '#ff9c2a');
+      progGrad.addColorStop(1, '#ffe89c');
+      ctx.fillStyle = progGrad;
+      ctx.fillRect(x + 1, barY + 1, Math.max(0, fillW - 2), h - 2);
+
+      // Segment ticks per wrap pass
+      ctx.strokeStyle = 'rgba(15, 9, 8, 0.75)';
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i < this.bobbinCfg.WRAPS_PER_CYCLE; i++) {
+        const tx = x + (w * i) / this.bobbinCfg.WRAPS_PER_CYCLE;
+        ctx.beginPath();
+        ctx.moveTo(tx, barY);
+        ctx.lineTo(tx, barY + h);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(185, 174, 164, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, barY, w, h);
     }
 
     /**
@@ -492,7 +790,7 @@
 
     /**
      * Draws upper and lower glowing ember thread paths connecting the two nodes,
-     * visually responding to threadTension and windingProgress.
+     * visually responding to threadTension and active winding flow.
      * @param {CanvasRenderingContext2D} ctx
      * @param {object} nodeA
      * @param {object} nodeB
@@ -517,7 +815,6 @@
 
       const paths = [
         {
-          // Upper filament path
           ax: nodeA.x - nx * rA,
           ay: nodeA.y - ny * rA,
           bx: nodeB.x - nx * rB,
@@ -526,7 +823,6 @@
           flowDir: 1,
         },
         {
-          // Lower return filament path
           ax: nodeA.x + nx * rA,
           ay: nodeA.y + ny * rA,
           bx: nodeB.x + nx * rB,
@@ -542,11 +838,11 @@
         const ctrlX = (path.ax + path.bx) * 0.5;
         const ctrlY = (path.ay + path.by) * 0.5 + path.sag;
 
-        // Outer ember glow halo
+        // Outer ember glow halo scaled by tension
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = `rgba(255, 112, 24, ${(0.28 + this.threadTension * 0.32).toFixed(3)})`;
-        ctx.lineWidth = 8 + this.threadTension * 3;
+        ctx.strokeStyle = `rgba(255, 112, 24, ${(0.24 + this.threadTension * 0.42).toFixed(3)})`;
+        ctx.lineWidth = 7 + this.threadTension * 5;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(path.ax, path.ay);
@@ -561,14 +857,14 @@
         strandGrad.addColorStop(1, '#ff6818');
 
         ctx.strokeStyle = strandGrad;
-        ctx.lineWidth = 2.8;
+        ctx.lineWidth = 2.4 + this.threadTension * 1.1;
         ctx.beginPath();
         ctx.moveTo(path.ax, path.ay);
         ctx.quadraticCurveTo(ctrlX, ctrlY, path.bx, path.by);
         ctx.stroke();
 
         // White-hot inner core line
-        ctx.strokeStyle = `rgba(255, 246, 206, ${(0.45 + this.threadTension * 0.45).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(255, 246, 206, ${(0.38 + this.threadTension * 0.55).toFixed(3)})`;
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(path.ax, path.ay);
@@ -578,7 +874,7 @@
         // Traveling ember beads showing active winding flow between nodes
         const beadCount = 3;
         for (let i = 0; i < beadCount; i++) {
-          const baseT = (this.windingProgress + i / beadCount) % 1;
+          const baseT = (this._threadFlowPhase + i / beadCount) % 1;
           const t = path.flowDir > 0 ? baseT : 1 - baseT;
           const invT = 1 - t;
           const px = invT * invT * path.ax + 2 * invT * t * ctrlX + t * t * path.bx;
@@ -586,7 +882,7 @@
 
           ctx.fillStyle = this.palette.emberCore;
           ctx.beginPath();
-          ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+          ctx.arc(px, py, this.isValidWinding ? 2.6 : 1.9, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -595,8 +891,8 @@
     }
 
     /**
-     * Draws an individual forged-iron & ember-wound bobbin node with visible rotation,
-     * selection reticle, and active winding glow feedback.
+     * Draws an individual forged-iron & ember-wound bobbin node with animated
+     * thread wrapping, visible rotation, sequence indicator, and invalid feedback.
      * @param {CanvasRenderingContext2D} ctx
      * @param {object} node
      * @param {number} elapsed
@@ -609,29 +905,52 @@
         windingRadius,
         coreRadius,
         rotation,
+        wrapProgress,
+        wrapFlash,
         hoverAmount,
         selectedAmount,
         activeAmount,
       } = node;
+      const isExpected = this.expectedNodeId === node.id;
+      const isInvalid = this.invalidNodeId === node.id && this.invalidTimer > 0;
       const pulse = 0.86 + 0.14 * Math.sin(elapsed * 2.8 + (node.id === 'hearth' ? 1.2 : 0));
 
       ctx.save();
       ctx.translate(x, y);
 
-      // Additive ember surge aura when actively winding this node
-      if (activeAmount > 0.02) {
+      // Additive ember surge aura when actively winding this node or on wrap completion
+      if (activeAmount > 0.02 || wrapFlash > 0.02) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const activePulse = 0.88 + 0.12 * Math.sin(elapsed * 12);
+        const surgeAlpha = Math.max(activeAmount * 0.28, wrapFlash * 0.36);
         const surge = ctx.createRadialGradient(0, 0, coreRadius, 0, 0, (outerRadius + 30) * activePulse);
-        surge.addColorStop(0, `rgba(255, 195, 82, ${(0.28 * activeAmount).toFixed(3)})`);
-        surge.addColorStop(0.65, `rgba(255, 96, 22, ${(0.24 * activeAmount).toFixed(3)})`);
+        surge.addColorStop(0, `rgba(255, 195, 82, ${surgeAlpha.toFixed(3)})`);
+        surge.addColorStop(0.65, `rgba(255, 96, 22, ${(surgeAlpha * 0.85).toFixed(3)})`);
         surge.addColorStop(1, 'rgba(255, 60, 10, 0)');
         ctx.fillStyle = surge;
         ctx.beginPath();
         ctx.arc(0, 0, outerRadius + 30, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      }
+
+      // Invalid sequence warning flash ring
+      if (isInvalid) {
+        const warnAlpha = Math.min(1, this.invalidTimer * 2) * (0.65 + 0.35 * Math.sin(elapsed * 32));
+        ctx.strokeStyle = `rgba(255, 72, 48, ${warnAlpha.toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 13, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isExpected) {
+        // Subtle pulsing beckon ring indicating the next expected node in the sequence
+        const beckonAlpha = 0.25 + 0.18 * Math.sin(elapsed * 4.5);
+        ctx.strokeStyle = `rgba(255, 174, 68, ${beckonAlpha.toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 14, 0, Math.PI * 2);
+        ctx.stroke();
       }
 
       // Selection ring & corner reticle ticks for the currently selected node
@@ -645,8 +964,7 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 4 subtle forged reticle ticks around the selected spool
-        const tickDist = outerRadius + 15;
+        const tickDist = outerRadius + 16;
         ctx.strokeStyle = `rgba(255, 222, 148, ${(0.65 * selectedAmount).toFixed(3)})`;
         ctx.lineWidth = 2;
         for (let t = 0; t < 4; t++) {
@@ -667,7 +985,7 @@
         ctx.stroke();
       }
 
-      // Glowing wound ember coil ring around the spool (constant fullness)
+      // Glowing wound ember coil ring around the spool (constant fullness, no depletion)
       ctx.save();
       const coilGrad = ctx.createRadialGradient(0, 0, coreRadius, 0, 0, windingRadius + 4);
       coilGrad.addColorStop(0, '#9e2608');
@@ -689,22 +1007,27 @@
       }
       ctx.restore();
 
+      // Animated live thread wrap sweeping around the node during a valid wrap pass
+      if (wrapProgress > 0.01) {
+        this._drawWrapAnimation(ctx, node);
+      }
+
       // Rotating forged-iron bobbin wheel (outer flange, spokes, notches)
       ctx.save();
       ctx.rotate(rotation);
 
-      // Outer forged iron rim
       ctx.strokeStyle = '#362e2b';
       ctx.lineWidth = 9;
       ctx.beginPath();
       ctx.arc(0, 0, outerRadius - 4.5, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Rim bronze highlight ring
       ctx.strokeStyle =
-        activeAmount > 0.25 || hoverAmount > 0.2 || selectedAmount > 0.5
-          ? '#ffbe6b'
-          : this.palette.bronzeRim;
+        isInvalid
+          ? '#ff5f42'
+          : activeAmount > 0.25 || hoverAmount > 0.2 || selectedAmount > 0.5
+            ? '#ffbe6b'
+            : this.palette.bronzeRim;
       ctx.lineWidth = 1.8 + activeAmount * 0.7;
       ctx.beginPath();
       ctx.arc(0, 0, outerRadius, 0, Math.PI * 2);
@@ -716,7 +1039,6 @@
       ctx.arc(0, 0, outerRadius - 9, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 6 rotating spoked struts + rim rivets so rotation is unmistakably clear
       const spokeCount = 6;
       for (let i = 0; i < spokeCount; i++) {
         const angle = (i / spokeCount) * Math.PI * 2;
@@ -729,7 +1051,6 @@
         ctx.lineWidth = 0.8;
         ctx.strokeRect(coreRadius - 2, -3.5, outerRadius - coreRadius - 4, 7);
 
-        // Rim stud / notch (first spoke marked in bright gold for rotation reference)
         ctx.fillStyle = i === 0 ? this.palette.emberCore : this.palette.goldTrim;
         ctx.beginPath();
         ctx.arc(outerRadius - 4.5, 0, i === 0 ? 3.2 : 2.3, 0, Math.PI * 2);
@@ -738,7 +1059,6 @@
         ctx.restore();
       }
 
-      // Central iron & brass axle hub
       const hubGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, coreRadius);
       hubGrad.addColorStop(0, '#8d7f76');
       hubGrad.addColorStop(0.65, '#3b322e');
@@ -751,7 +1071,6 @@
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Hexagonal axle keyway in center (rotates with wheel)
       ctx.beginPath();
       for (let s = 0; s < 6; s++) {
         const a = (s / 6) * Math.PI * 2;
@@ -769,7 +1088,7 @@
 
       ctx.restore();
 
-      // Subtle node nameplate & selection/active badge beneath spool
+      // Subtle node nameplate & sequence / warning status badge beneath spool
       const keyTag = node.id === 'cinder' ? '[1]' : '[2]';
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textAlign = 'center';
@@ -780,11 +1099,69 @@
           : 'rgba(196, 180, 165, 0.62)';
       ctx.fillText(`${keyTag} ${node.label}`, 0, outerRadius + 28);
 
-      if (selectedAmount > 0.45) {
-        ctx.font = `600 9px ${this.fonts.UI}`;
-        ctx.fillStyle = activeAmount > 0.25 ? this.palette.emberHot : 'rgba(216, 155, 75, 0.85)';
-        ctx.fillText(activeAmount > 0.25 ? 'WINDING' : 'ACTIVE NODE', 0, outerRadius + 43);
+      let badgeText = '';
+      let badgeColor = 'rgba(216, 155, 75, 0.85)';
+      if (isInvalid) {
+        badgeText = this.lastInvalidReason || 'INVALID SEQUENCE';
+        badgeColor = '#ff7256';
+      } else if (activeAmount > 0.25) {
+        badgeText = `WINDING ${Math.round(wrapProgress * 100)}%`;
+        badgeColor = this.palette.emberHot;
+      } else if (isExpected) {
+        badgeText = selectedAmount > 0.45 ? 'READY TO WIND' : 'NEXT NODE';
+        badgeColor = this.palette.emberCore;
+      } else if (selectedAmount > 0.45) {
+        badgeText = 'SELECTED';
       }
+
+      if (badgeText) {
+        ctx.font = `600 9px ${this.fonts.UI}`;
+        ctx.fillStyle = badgeColor;
+        ctx.fillText(badgeText, 0, outerRadius + 43);
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws the animated glowing thread wrap arc sweeping around a node as it winds.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} node
+     */
+    _drawWrapAnimation(ctx, node) {
+      const startAngle = -Math.PI * 0.5;
+      const endAngle = startAngle + node.wrapProgress * Math.PI * 2;
+      const wrapRadius = node.windingRadius + 3.5;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Glowing outer wrap arc
+      ctx.strokeStyle = 'rgba(255, 148, 38, 0.65)';
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, wrapRadius, startAngle, endAngle, false);
+      ctx.stroke();
+
+      // White-hot filament core
+      ctx.strokeStyle = 'rgba(255, 245, 200, 0.95)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, wrapRadius, startAngle, endAngle, false);
+      ctx.stroke();
+
+      // Bright leading wrap tip orbiting the spool
+      const tipX = Math.cos(endAngle) * wrapRadius;
+      const tipY = Math.sin(endAngle) * wrapRadius;
+      const tipGlow = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 9);
+      tipGlow.addColorStop(0, 'rgba(255, 252, 224, 1)');
+      tipGlow.addColorStop(0.5, 'rgba(255, 148, 42, 0.8)');
+      tipGlow.addColorStop(1, 'rgba(255, 70, 12, 0)');
+      ctx.fillStyle = tipGlow;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 9, 0, Math.PI * 2);
+      ctx.fill();
 
       ctx.restore();
     }
@@ -801,7 +1178,7 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(196, 180, 165, 0.56)';
       ctx.fillText(
-        'SELECT: CLICK NODE / 1-2 / A-D / TAB   ·   WIND: HOLD CLICK, DRAG OR HOLD SPACE / W / UP',
+        'ALTERNATE NODES (CLICK / 1-2 / A-D / TAB)   ·   HOLD SPACE / W OR DRAG CLOCKWISE TO WIND',
         x + width * 0.5,
         y + height - 20
       );
