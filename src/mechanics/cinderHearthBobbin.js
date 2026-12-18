@@ -63,6 +63,9 @@
 
       this.onValidActivation =
         typeof options.onValidActivation === 'function' ? options.onValidActivation : null;
+      this.onNodeSelect =
+        typeof options.onNodeSelect === 'function' ? options.onNodeSelect : null;
+      this.hazardPenaltyTimer = 0;
 
       // Core thread-winding state variables
       this.threadTension = this.tensionSystem.tension;
@@ -233,11 +236,15 @@
         return false;
       }
 
-      if (this.selectedNodeId !== targetNode.id) {
+      const changed = this.selectedNodeId !== targetNode.id;
+      if (changed) {
         this._awaitingNodeSwitch = false;
       }
       this.selectedNodeId = targetNode.id;
       this._syncInteractionState();
+      if (changed && this.onNodeSelect) {
+        this.onNodeSelect(targetNode.id);
+      }
       return true;
     }
 
@@ -469,7 +476,8 @@
       const hit = this.hitTestNode(x, y);
       if (!hit) return false;
 
-      if (this.selectedNodeId !== hit.id) {
+      const changed = this.selectedNodeId !== hit.id;
+      if (changed) {
         this._awaitingNodeSwitch = false;
       }
 
@@ -480,6 +488,10 @@
       this._lastDragAngle = Math.atan2(y - hit.y, x - hit.x);
       this._dragAngularDelta = 0;
       this._reverseDragAccum = 0;
+
+      if (changed && this.onNodeSelect) {
+        this.onNodeSelect(hit.id);
+      }
 
       if (this.tensionSystem.isSnapped) {
         this._triggerInvalidSequence(hit.id, 'RE-THREADING');
@@ -517,6 +529,40 @@
       const hit = this.hitTestNode(x, y);
       this.hoveredNodeId = hit ? hit.id : null;
       return true;
+    }
+
+    /**
+     * Applies tension and spool wear penalties when the player enters an active charcoal draft.
+     * @param {number} tensionPenalty
+     * @param {number} spoolPenalty
+     */
+    applyHazardPenalty(tensionPenalty, spoolPenalty) {
+      this.hazardPenaltyTimer = 0.25;
+
+      if (tensionPenalty > 0 && this.tensionSystem.canWind() && !this.threadSpool.isEmpty()) {
+        this.tensionSystem.tension = clamp(this.tensionSystem.tension + tensionPenalty, 0, 1);
+        this.threadTension = this.tensionSystem.tension;
+
+        if (this.tensionSystem.tension >= this.tensionSystem.settings.snapLimit) {
+          const snapCenterX = (this.nodes[0].x + this.nodes[1].x) * 0.5;
+          const snapCenterY = (this.nodes[0].y + this.nodes[1].y) * 0.5;
+          this.tensionSystem.triggerSnap(snapCenterX, snapCenterY);
+          this.threadTension = 0;
+          for (const node of this.nodes) {
+            node.wrapProgress = 0;
+          }
+          this._triggerInvalidSequence(this.activeNodeId || this.selectedNodeId, 'THREAD SNAPPED');
+          this._syncInteractionState();
+        }
+      }
+
+      if (spoolPenalty > 0 && this.threadSpool.canWind()) {
+        const drainResult = this.threadSpool.consume(spoolPenalty);
+        if (drainResult.justEmptied) {
+          this._triggerInvalidSequence(this.activeNodeId || this.selectedNodeId, 'SPOOL EMPTY');
+          this._syncInteractionState();
+        }
+      }
     }
 
     /**
@@ -597,6 +643,10 @@
     update(dt) {
       this.seamPattern.update(dt);
       this._syncInteractionState();
+
+      if (this.hazardPenaltyTimer > 0) {
+        this.hazardPenaltyTimer = Math.max(0, this.hazardPenaltyTimer - dt);
+      }
 
       if (this.invalidTimer > 0) {
         this.invalidTimer = Math.max(0, this.invalidTimer - dt);

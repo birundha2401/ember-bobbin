@@ -25,10 +25,14 @@
 
       this.environment = new EmberBobbin.BellowsRoomEnvironment(config);
       this.conveyorSystem = new EmberBobbin.ConveyorSystem(config, { level: 1 });
+      this.charcoalDrafts = new EmberBobbin.CharcoalDraftSystem(config, { level: 1 });
       this.bobbin = new EmberBobbin.CinderHearthBobbin(config, {
         level: 1,
         onValidActivation: () => this.conveyorSystem.registerActivation(),
+        onNodeSelect: () => this.charcoalDrafts.notifyReposition(),
       });
+
+      this._pointerPos = { x: -1, y: -1, inside: false };
 
       // Compact forged Home button docked cleanly in the upper-right girder
       this.homeButton = new EmberBobbin.ForgeButton({
@@ -39,20 +43,34 @@
       });
     }
 
+    /**
+     * Configures all room gameplay systems for a target level (1..5).
+     * @param {number} level
+     */
+    configureForLevel(level) {
+      this.conveyorSystem.configureForLevel(level);
+      this.charcoalDrafts.configureForLevel(level);
+      this.bobbin.loadSeamPattern(level);
+    }
+
     onEnter() {
       this.homeButton.reset();
       this.conveyorSystem.reset();
+      this.charcoalDrafts.reset();
       this.bobbin.reset();
+      this._pointerPos = { x: -1, y: -1, inside: false };
     }
 
     onExit() {
       this.homeButton.cancelInput();
       this.bobbin.cancelInput();
+      this._pointerPos = { x: -1, y: -1, inside: false };
     }
 
     onCancelInput() {
       this.homeButton.cancelInput();
       this.bobbin.cancelInput();
+      this._pointerPos = { x: -1, y: -1, inside: false };
     }
 
     /**
@@ -64,6 +82,19 @@
       this.environment.update(dt, elapsed);
       this.conveyorSystem.update(dt);
       this.bobbin.update(dt);
+
+      const draftResult = this.charcoalDrafts.update(dt, elapsed, {
+        pointer: this._pointerPos,
+        bobbinState: this.bobbin.getState(),
+        nodes: this.bobbin.nodes,
+      });
+
+      if (draftResult.inDanger) {
+        this.bobbin.applyHazardPenalty(
+          draftResult.tensionPenalty,
+          draftResult.spoolPenalty
+        );
+      }
     }
 
     /**
@@ -72,6 +103,8 @@
      * @returns {string}
      */
     onPointerMove(x, y) {
+      this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
+
       if (this.bobbin.isInteracting) {
         return this.bobbin.onPointerMove(x, y);
       }
@@ -90,6 +123,7 @@
      * @param {number} y
      */
     onPointerDown(x, y) {
+      this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
       if (this.homeButton.onPointerDown(x, y)) return;
       this.bobbin.onPointerDown(x, y);
     }
@@ -99,6 +133,7 @@
      * @param {number} y
      */
     onPointerUp(x, y) {
+      this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
       this.homeButton.onPointerUp(x, y);
       this.bobbin.onPointerUp(x, y);
     }
@@ -138,6 +173,7 @@
       this.environment.renderRoom(ctx, elapsed);
       this.conveyorSystem.render(ctx, elapsed);
       this.bobbin.render(ctx, elapsed);
+      this.charcoalDrafts.render(ctx, elapsed);
       this.emberSystem.renderForeground(ctx, elapsed, 0.34);
 
       this.homeButton.render(ctx, elapsed, this.palette, this.fonts);
