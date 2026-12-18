@@ -18,23 +18,28 @@
       this.config = config;
       this.canvasManager = new EmberBobbin.CanvasManager(canvasElement, config);
       this.stateManager = new EmberBobbin.GameStateManager(GameStates.HOME);
+      this.progression = new EmberBobbin.ProgressionManager(config);
       this.emberSystem = new EmberBobbin.EmberSystem(config);
 
       this.scenes = {
         [GameStates.HOME]: new EmberBobbin.HomeScene({
           config,
           emberSystem: this.emberSystem,
-          onStartGame: (selectedLevel = 1) => {
-            const playingScene = this.scenes[GameStates.PLAYING];
-            if (playingScene && typeof playingScene.setStartingLevel === 'function') {
-              playingScene.setStartingLevel(selectedLevel);
-            }
-            return this.stateManager.transitionTo(GameStates.PLAYING);
-          },
+          progression: this.progression,
+          onStartGame: (selectedLevel = 1) => this.startLevel(selectedLevel),
         }),
         [GameStates.PLAYING]: new EmberBobbin.BellowsRoomScene({
           config,
           emberSystem: this.emberSystem,
+          progression: this.progression,
+          onReturnHome: () => this.stateManager.transitionTo(GameStates.HOME),
+          onGrandVictory: () => this.enterGrandVictory(),
+        }),
+        [GameStates.VICTORY]: new EmberBobbin.GrandVictoryScene({
+          config,
+          emberSystem: this.emberSystem,
+          progression: this.progression,
+          onReplayCampaign: () => this.startLevel(1),
           onReturnHome: () => this.stateManager.transitionTo(GameStates.HOME),
         }),
       };
@@ -46,6 +51,35 @@
       this._bindStateEvents();
       this._bindInputEvents(canvasElement);
       this._getActiveScene().onEnter();
+    }
+
+    /**
+     * Starts gameplay on an unlocked target level.
+     * @param {number} [level=1]
+     * @returns {boolean}
+     */
+    startLevel(level = 1) {
+      if (!this.progression.isLevelUnlocked(level)) {
+        return false;
+      }
+      const playingScene = this.scenes[EmberBobbin.GameStates.PLAYING];
+      if (playingScene && typeof playingScene.setStartingLevel === 'function') {
+        if (!playingScene.setStartingLevel(level)) {
+          return false;
+        }
+      }
+      return this.stateManager.transitionTo(EmberBobbin.GameStates.PLAYING);
+    }
+
+    /**
+     * Transitions to the Grand Victory screen only if Level 5 has been completed.
+     * @returns {boolean}
+     */
+    enterGrandVictory() {
+      if (!this.progression.isGrandVictoryUnlocked()) {
+        return false;
+      }
+      return this.stateManager.transitionTo(EmberBobbin.GameStates.VICTORY);
     }
 
     /**

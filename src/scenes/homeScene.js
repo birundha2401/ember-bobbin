@@ -12,17 +12,21 @@
      * @param {{
      *   config: object,
      *   emberSystem: object,
+     *   progression?: object,
      *   onStartGame: (level?: number) => boolean | void
      * }} deps
      */
-    constructor({ config, emberSystem, onStartGame }) {
+    constructor({ config, emberSystem, progression, onStartGame }) {
       this.config = config;
       this.palette = config.PALETTE;
       this.fonts = config.FONTS;
       this.emberSystem = emberSystem;
+      this.progression = progression || new EmberBobbin.ProgressionManager(config);
       this.onStartGame = onStartGame;
 
       this.selectedLevel = 1;
+      this._lockedNotice = '';
+      this._lockedNoticeTimer = 0;
 
       const cx = config.LOGICAL_WIDTH * 0.5;
       this.startButton = new EmberBobbin.ForgeButton({
@@ -53,15 +57,26 @@
     }
 
     /**
-     * Selects a starting level (1..5) from the Home Screen.
+     * Selects a starting level (1..5) from the Home Screen if sequentially unlocked.
      * @param {number} level
+     * @returns {boolean} True if level was unlocked and selected.
      */
     selectLevel(level) {
       const clamped = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
-      this.selectedLevel = clamped;
       for (const btn of this.levelButtons) {
         btn.locked = false;
       }
+
+      if (!this.progression.isLevelUnlocked(clamped)) {
+        this._lockedNotice = `LOCKED — COMPLETE LEVEL ${clamped - 1} TO UNLOCK LEVEL ${clamped}`;
+        this._lockedNoticeTimer = 2.4;
+        return false;
+      }
+
+      this.selectedLevel = clamped;
+      this._lockedNotice = '';
+      this._lockedNoticeTimer = 0;
+      return true;
     }
 
     /**
@@ -72,6 +87,11 @@
       for (const btn of this.levelButtons) {
         btn.reset();
       }
+      if (!this.progression.isLevelUnlocked(this.selectedLevel)) {
+        this.selectedLevel = 1;
+      }
+      this._lockedNotice = '';
+      this._lockedNoticeTimer = 0;
     }
 
     /**
@@ -101,7 +121,19 @@
     update(dt) {
       this.startButton.update(dt);
       for (const btn of this.levelButtons) {
-        btn.update(dt);
+        if (this.progression.isLevelUnlocked(btn.level)) {
+          btn.update(dt);
+        } else {
+          btn.hovered = false;
+          btn.pressed = false;
+          btn.hoverAmount = 0;
+        }
+      }
+      if (this._lockedNoticeTimer > 0) {
+        this._lockedNoticeTimer = Math.max(0, this._lockedNoticeTimer - dt);
+        if (this._lockedNoticeTimer === 0) {
+          this._lockedNotice = '';
+        }
       }
     }
 
@@ -114,6 +146,17 @@
     onPointerMove(x, y) {
       let cursor = this.startButton.onPointerMove(x, y);
       for (const btn of this.levelButtons) {
+        if (!this.progression.isLevelUnlocked(btn.level)) {
+          btn.hovered = false;
+          btn.pressed = false;
+          if (
+            cursor === 'default' &&
+            EmberBobbin.ForgePrimitives.hitTestRect(btn.bounds, x, y)
+          ) {
+            cursor = 'not-allowed';
+          }
+          continue;
+        }
         const btnCursor = btn.onPointerMove(x, y);
         if (cursor === 'default' && btnCursor !== 'default') {
           cursor = btnCursor;
@@ -209,9 +252,28 @@
      */
     _drawLevelSelector(ctx, cx, elapsed, primitives) {
       for (const btn of this.levelButtons) {
+        const unlocked = this.progression.isLevelUnlocked(btn.level);
+        const completed = this.progression.isLevelCompleted(btn.level);
+        const { x, y, width, height } = btn.bounds;
+
+        if (!unlocked) {
+          ctx.save();
+          ctx.globalAlpha = 0.45;
+          btn.render(ctx, elapsed, this.palette, this.fonts);
+          ctx.globalAlpha = 0.9;
+          ctx.strokeStyle = this.palette.ashText;
+          ctx.lineWidth = 1.4;
+          // Minimal forged padlock icon on left edge of locked pill
+          ctx.strokeRect(x + 9, y + height * 0.5 - 2, 7, 6);
+          ctx.beginPath();
+          ctx.arc(x + 12.5, y + height * 0.5 - 2, 2.5, Math.PI, 0);
+          ctx.stroke();
+          ctx.restore();
+          continue;
+        }
+
         btn.render(ctx, elapsed, this.palette, this.fonts);
         if (btn.level === this.selectedLevel) {
-          const { x, y, width, height } = btn.bounds;
           ctx.save();
           primitives.traceChamferedRect(ctx, x - 2, y - 2, width + 4, height + 4, 9);
           ctx.strokeStyle = this.palette.emberHot;
@@ -224,6 +286,15 @@
           ctx.fill();
           ctx.restore();
         }
+
+        if (completed) {
+          ctx.save();
+          ctx.translate(x + width - 12, y + height * 0.5);
+          ctx.rotate(Math.PI * 0.25);
+          ctx.fillStyle = this.palette.goldTrim;
+          ctx.fillRect(-3, -3, 6, 6);
+          ctx.restore();
+        }
       }
 
       const meta = this.config.LEVELS[this.selectedLevel] || this.config.LEVELS[1];
@@ -231,8 +302,14 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `600 12px ${this.fonts.UI}`;
-      ctx.fillStyle = this.palette.goldTrim;
-      ctx.fillText(`LEVEL ${meta.id}: ${meta.title}  ·  ${meta.subtitle}`, cx, 628);
+      if (this._lockedNotice) {
+        ctx.fillStyle = this.palette.emberHot;
+        ctx.fillText(this._lockedNotice, cx, 628);
+      } else {
+        const victoryTag = this.progression.isGrandVictoryUnlocked() ? '  ·  GRAND VICTORY EARNED' : '';
+        ctx.fillStyle = this.palette.goldTrim;
+        ctx.fillText(`LEVEL ${meta.id}: ${meta.title}  ·  ${meta.subtitle}${victoryTag}`, cx, 628);
+      }
       ctx.restore();
     }
 

@@ -13,22 +13,28 @@
      * @param {{
      *   config: object,
      *   emberSystem: object,
-     *   onReturnHome: () => boolean | void
+     *   progression?: object,
+     *   onReturnHome: () => boolean | void,
+     *   onGrandVictory?: () => boolean | void
      * }} deps
      */
-    constructor({ config, emberSystem, onReturnHome }) {
+    constructor({ config, emberSystem, progression, onReturnHome, onGrandVictory }) {
       this.config = config;
       this.palette = config.PALETTE;
       this.fonts = config.FONTS;
       this.emberSystem = emberSystem;
+      this.progression = progression || new EmberBobbin.ProgressionManager(config);
       this.onReturnHome = onReturnHome;
+      this.onGrandVictory = onGrandVictory || (() => false);
 
       this.currentLevel = 1;
       this.pendingLevel = 1;
       this.levelMeta = config.LEVELS[1];
       this.levelElapsed = 0;
       this.levelCompleted = false;
+      this.confirmingNextLevel = false;
       this.completionStats = null;
+      this.unlockResult = null;
 
       this.environment = new EmberBobbin.BellowsRoomEnvironment(config);
       this.conveyorSystem = new EmberBobbin.ConveyorSystem(config, { level: 1 });
@@ -56,72 +62,141 @@
         onClick: () => this.onReturnHome(),
       });
 
-      // Completion overlay buttons
-      this.replayButton = new EmberBobbin.ForgeButton({
+      // Level completion screen actions
+      this.retryButton = new EmberBobbin.ForgeButton({
         bounds: { x: 456, y: 396, width: 174, height: 44 },
-        label: 'REPLAY LEVEL',
-        variant: 'primary',
+        label: 'RETRY',
+        variant: 'secondary',
         onClick: () => this.restartLevel(),
       });
 
-      this.completeHomeButton = new EmberBobbin.ForgeButton({
+      this.continueButton = new EmberBobbin.ForgeButton({
         bounds: { x: 650, y: 396, width: 174, height: 44 },
-        label: 'HOME',
-        variant: 'secondary',
-        onClick: () => this.onReturnHome(),
+        label: 'CONTINUE',
+        variant: 'primary',
+        onClick: () => this._handleContinueClick(),
       });
 
-      this.nextLevelButton = new EmberBobbin.ForgeButton({
+      // Explicit player confirmation actions before starting the next level
+      this.cancelConfirmButton = new EmberBobbin.ForgeButton({
+        bounds: { x: 456, y: 396, width: 174, height: 44 },
+        label: 'BACK',
+        variant: 'secondary',
+        onClick: () => this._cancelNextConfirmation(),
+      });
+
+      this.confirmStartButton = new EmberBobbin.ForgeButton({
         bounds: { x: 650, y: 396, width: 174, height: 44 },
-        label: 'NEXT: LEVEL 2',
+        label: 'CONFIRM START',
         variant: 'primary',
-        onClick: () => this.advanceToLevel(Math.min(5, this.currentLevel + 1)),
+        onClick: () => this.confirmAdvanceToNextLevel(),
       });
     }
 
     /**
-     * Sets the target level to load the next time this scene is entered.
+     * Sets the target level to load the next time this scene is entered,
+     * enforcing sequential unlock rules.
      * @param {number} level
+     * @returns {boolean} True if requested level is unlocked and staged.
      */
     setStartingLevel(level) {
-      this.pendingLevel = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+      const requested = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+      if (!this.progression.isLevelUnlocked(requested)) {
+        return false;
+      }
+      this.pendingLevel = requested;
+      return true;
     }
 
     /**
-     * Transitions directly to a playable target level (e.g. Level 1 -> Level 2).
+     * Transitions directly to an unlocked target level.
      * @param {number} level
      * @returns {boolean}
      */
     advanceToLevel(level) {
-      this.configureForLevel(level);
+      const target = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+      if (!this.progression.isLevelUnlocked(target)) {
+        return false;
+      }
+      this.configureForLevel(target);
       this._pointerPos = { x: -1, y: -1, inside: false };
       return true;
     }
 
     /**
-     * Configures all room gameplay systems for a target level (1..5).
+     * Handles Continue from the Level Completion screen: opens next-level
+     * confirmation for Levels 1..4 or enters Grand Victory after Level 5.
+     * @returns {boolean}
+     */
+    _handleContinueClick() {
+      if (!this.levelCompleted) return false;
+
+      if (this.currentLevel < 5) {
+        this.confirmingNextLevel = true;
+        this.cancelConfirmButton.reset();
+        this.confirmStartButton.reset();
+        this.continueButton.reset();
+        return true;
+      }
+
+      if (!this.progression.isGrandVictoryUnlocked()) {
+        return false;
+      }
+
+      return this.onGrandVictory() !== false;
+    }
+
+    /**
+     * Returns from next-level confirmation back to the Level Completion screen.
+     * @returns {boolean}
+     */
+    _cancelNextConfirmation() {
+      this.confirmingNextLevel = false;
+      this.retryButton.reset();
+      this.continueButton.reset();
+      this.cancelConfirmButton.reset();
+      this.confirmStartButton.reset();
+      return true;
+    }
+
+    /**
+     * Confirms starting the next sequentially unlocked level after player confirmation.
+     * @returns {boolean}
+     */
+    confirmAdvanceToNextLevel() {
+      if (!this.levelCompleted || !this.confirmingNextLevel || this.currentLevel >= 5) {
+        return false;
+      }
+      return this.advanceToLevel(this.currentLevel + 1);
+    }
+
+    /**
+     * Configures all room gameplay systems for an unlocked target level (1..5).
      * @param {number} level
      */
     configureForLevel(level) {
-      const clamped = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
-      this.currentLevel = clamped;
-      this.pendingLevel = clamped;
-      this.levelMeta = this.config.LEVELS[clamped] || this.config.LEVELS[1];
+      const requested = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+      const allowed = this.progression.isLevelUnlocked(requested)
+        ? requested
+        : this.progression.highestUnlockedLevel;
+
+      this.currentLevel = allowed;
+      this.pendingLevel = allowed;
+      this.levelMeta = this.config.LEVELS[allowed] || this.config.LEVELS[1];
       this.levelElapsed = 0;
       this.levelCompleted = false;
+      this.confirmingNextLevel = false;
       this.completionStats = null;
+      this.unlockResult = null;
 
-      this.conveyorSystem.configureForLevel(clamped);
-      this.charcoalDrafts.configureForLevel(clamped);
-      this.bobbin.loadSeamPattern(clamped);
+      this.conveyorSystem.configureForLevel(allowed);
+      this.charcoalDrafts.configureForLevel(allowed);
+      this.bobbin.loadSeamPattern(allowed);
 
-      if (clamped < 5) {
-        this.nextLevelButton.label = `NEXT: LEVEL ${clamped + 1}`;
-      }
-
-      this.replayButton.reset();
-      this.completeHomeButton.reset();
-      this.nextLevelButton.reset();
+      this.retryButton.reset();
+      this.continueButton.reset();
+      this.cancelConfirmButton.reset();
+      this.confirmStartButton.reset();
       this.restartButton.reset();
     }
 
@@ -157,9 +232,21 @@
     _cancelButtons() {
       this.homeButton.cancelInput();
       this.restartButton.cancelInput();
-      this.replayButton.cancelInput();
-      this.completeHomeButton.cancelInput();
-      this.nextLevelButton.cancelInput();
+      this.retryButton.cancelInput();
+      this.continueButton.cancelInput();
+      this.cancelConfirmButton.cancelInput();
+      this.confirmStartButton.cancelInput();
+    }
+
+    /**
+     * Returns the left/right action button pair for the active overlay stage.
+     * @returns {{ left: object, right: object }}
+     */
+    _getOverlayButtons() {
+      if (this.confirmingNextLevel) {
+        return { left: this.cancelConfirmButton, right: this.confirmStartButton };
+      }
+      return { left: this.retryButton, right: this.continueButton };
     }
 
     /**
@@ -173,12 +260,9 @@
       this.conveyorSystem.update(dt);
 
       if (this.levelCompleted) {
-        this.replayButton.update(dt);
-        if (this.currentLevel < 5) {
-          this.nextLevelButton.update(dt);
-        } else {
-          this.completeHomeButton.update(dt);
-        }
+        const { left, right } = this._getOverlayButtons();
+        left.update(dt);
+        right.update(dt);
         this.bobbin.update(dt);
         return;
       }
@@ -208,11 +292,14 @@
      * Captures completion metrics and triggers celebratory forge sparks.
      */
     _handleLevelComplete() {
+      if (this.levelCompleted) return;
       this.levelCompleted = true;
+      this.confirmingNextLevel = false;
       this.bobbin.cancelInput();
-      this.replayButton.reset();
-      this.completeHomeButton.reset();
-      this.nextLevelButton.reset();
+      this.retryButton.reset();
+      this.continueButton.reset();
+      this.cancelConfirmButton.reset();
+      this.confirmStartButton.reset();
 
       const patternState = this.bobbin.seamPattern.getState();
       const spoolState = this.bobbin.threadSpool.getState();
@@ -230,6 +317,11 @@
         snaps: tensionState.snapCount,
       };
 
+      this.unlockResult = this.progression.recordLevelCompletion(
+        this.currentLevel,
+        this.completionStats
+      );
+
       for (const node of this.bobbin.nodes) {
         this.emberSystem.emitBurst(node.x, node.y, 18);
       }
@@ -244,9 +336,9 @@
       this._pointerPos = { x, y, inside: x >= 0 && y >= 0 };
 
       if (this.levelCompleted) {
-        const rightAction = this.currentLevel < 5 ? this.nextLevelButton : this.completeHomeButton;
-        const c1 = this.replayButton.onPointerMove(x, y);
-        const c2 = rightAction.onPointerMove(x, y);
+        const { left, right } = this._getOverlayButtons();
+        const c1 = left.onPointerMove(x, y);
+        const c2 = right.onPointerMove(x, y);
         const c3 = this.restartButton.onPointerMove(x, y);
         const c4 = this.homeButton.onPointerMove(x, y);
         return [c1, c2, c3, c4].find((c) => c !== 'default') || 'default';
@@ -278,9 +370,9 @@
       if (this.restartButton.onPointerDown(x, y)) return;
 
       if (this.levelCompleted) {
-        const rightAction = this.currentLevel < 5 ? this.nextLevelButton : this.completeHomeButton;
-        if (this.replayButton.onPointerDown(x, y)) return;
-        rightAction.onPointerDown(x, y);
+        const { left, right } = this._getOverlayButtons();
+        if (left.onPointerDown(x, y)) return;
+        right.onPointerDown(x, y);
         return;
       }
 
@@ -297,9 +389,9 @@
       this.restartButton.onPointerUp(x, y);
 
       if (this.levelCompleted) {
-        const rightAction = this.currentLevel < 5 ? this.nextLevelButton : this.completeHomeButton;
-        this.replayButton.onPointerUp(x, y);
-        rightAction.onPointerUp(x, y);
+        const { left, right } = this._getOverlayButtons();
+        left.onPointerUp(x, y);
+        right.onPointerUp(x, y);
         return;
       }
 
@@ -313,7 +405,11 @@
       if (event.key === 'Escape') {
         if (event.repeat) return;
         event.preventDefault();
-        this.homeButton.activate();
+        if (this.levelCompleted && this.confirmingNextLevel) {
+          this.cancelConfirmButton.activate();
+        } else {
+          this.homeButton.activate();
+        }
         return;
       }
 
@@ -327,10 +423,10 @@
       if (this.levelCompleted) {
         if (!event.repeat && event.key === 'Enter') {
           event.preventDefault();
-          if (this.currentLevel < 5) {
-            this.nextLevelButton.activate();
+          if (this.confirmingNextLevel) {
+            this.confirmStartButton.activate();
           } else {
-            this.replayButton.activate();
+            this.continueButton.activate();
           }
         }
         return;
@@ -424,7 +520,7 @@
     }
 
     /**
-     * Renders the forged Level 1 Completion plaque with summary stats and actions.
+     * Renders the forged Level Completion screen or Next-Level Confirmation plaque.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
      */
@@ -433,17 +529,17 @@
 
       const pa = this.config.PLAYABLE_AREA;
       const cx = pa.x + pa.width * 0.5;
-      const cardW = 440;
-      const cardH = 230;
+      const cardW = 496;
+      const cardH = 236;
       const cardX = cx - cardW * 0.5;
-      const cardY = 230;
+      const cardY = 228;
       const primitives = EmberBobbin.ForgePrimitives;
       const stats = this.completionStats;
 
       ctx.save();
 
       // Soft workbay dim behind completion plaque
-      ctx.fillStyle = 'rgba(8, 5, 4, 0.72)';
+      ctx.fillStyle = 'rgba(8, 5, 4, 0.74)';
       ctx.fillRect(pa.x + 2, pa.y + 2, pa.width - 4, pa.height - 4);
 
       // Forged plaque body
@@ -466,17 +562,43 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      ctx.font = `700 22px ${this.fonts.DISPLAY}`;
+      if (this.confirmingNextLevel && this.currentLevel < 5) {
+        const nextLevel = this.currentLevel + 1;
+        const nextMeta = this.config.LEVELS[nextLevel] || {};
+
+        ctx.font = `700 20px ${this.fonts.DISPLAY}`;
+        ctx.fillStyle = this.palette.emberCore;
+        ctx.fillText(`BEGIN LEVEL ${nextLevel}?`, cx, cardY + 42);
+
+        ctx.font = `600 12px ${this.fonts.UI}`;
+        ctx.fillStyle = this.palette.goldTrim;
+        ctx.fillText(`${nextMeta.title || ''}  ·  ${nextMeta.subtitle || ''}`, cx, cardY + 72);
+
+        ctx.font = `500 12px ${this.fonts.UI}`;
+        ctx.fillStyle = this.palette.ashText;
+        ctx.fillText('CONFIRM TO IGNITE THE NEXT FORGE STAGE', cx, cardY + 114);
+
+        ctx.restore();
+
+        const { left, right } = this._getOverlayButtons();
+        left.render(ctx, elapsed, this.palette, this.fonts);
+        right.render(ctx, elapsed, this.palette, this.fonts);
+        return;
+      }
+
+      ctx.font = `700 18px ${this.fonts.DISPLAY}`;
       ctx.fillStyle = this.palette.emberCore;
-      ctx.fillText(`${stats.title} COMPLETE`, cx, cardY + 42);
+      ctx.fillText(`LEVEL ${stats.level}: ${stats.title} COMPLETE`, cx, cardY + 40);
 
       ctx.font = `600 11px ${this.fonts.UI}`;
       ctx.fillStyle = this.palette.goldTrim;
-      const subtitle =
+      const unlockBanner =
         stats.level >= 5
-          ? 'ALL 5 FORGES MASTERED  ·  ULTIMATE SEAM FORGED'
-          : `LEVEL ${stats.level}  ·  SEAM PATTERN FORGED`;
-      ctx.fillText(subtitle, cx, cardY + 68);
+          ? 'GRAND VICTORY UNLOCKED  ·  ALL 5 FORGES CONQUERED'
+          : this.unlockResult && this.unlockResult.newlyUnlocked
+            ? `LEVEL ${stats.level + 1} UNLOCKED  ·  CHOOSE CONTINUE OR RETRY`
+            : `SEAM PATTERN FORGED  ·  CHOOSE CONTINUE OR RETRY`;
+      ctx.fillText(unlockBanner, cx, cardY + 68);
 
       // 3-column summary stats
       const statY = cardY + 116;
@@ -487,7 +609,7 @@
       ];
 
       for (let i = 0; i < cols.length; i++) {
-        const colX = cardX + 76 + i * 144;
+        const colX = cardX + 82 + i * 145;
         ctx.font = `600 10px ${this.fonts.UI}`;
         ctx.fillStyle = this.palette.ashText;
         ctx.fillText(cols[i].label, colX, statY - 12);
@@ -499,12 +621,9 @@
 
       ctx.restore();
 
-      this.replayButton.render(ctx, elapsed, this.palette, this.fonts);
-      if (this.currentLevel < 5) {
-        this.nextLevelButton.render(ctx, elapsed, this.palette, this.fonts);
-      } else {
-        this.completeHomeButton.render(ctx, elapsed, this.palette, this.fonts);
-      }
+      const { left, right } = this._getOverlayButtons();
+      left.render(ctx, elapsed, this.palette, this.fonts);
+      right.render(ctx, elapsed, this.palette, this.fonts);
     }
 
     /**

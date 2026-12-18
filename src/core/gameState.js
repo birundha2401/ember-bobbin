@@ -10,6 +10,7 @@
   const GameStates = Object.freeze({
     HOME: 'HOME',
     PLAYING: 'PLAYING',
+    VICTORY: 'VICTORY',
   });
 
   /**
