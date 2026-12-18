@@ -14,6 +14,13 @@
     MAX_DPR: 2.5,
     VIEWPORT_PADDING: 0,
 
+    PLAYABLE_AREA: Object.freeze({
+      x: 336,
+      y: 112,
+      width: 608,
+      height: 456,
+    }),
+
     FONTS: Object.freeze({
       DISPLAY: '"Cinzel", Georgia, "Times New Roman", serif',
       UI: '"Inter", system-ui, -apple-system, sans-serif',

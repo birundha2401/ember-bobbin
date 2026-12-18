@@ -26,7 +26,7 @@
           emberSystem: this.emberSystem,
           onStartGame: () => this.stateManager.transitionTo(GameStates.PLAYING),
         }),
-        [GameStates.PLAYING]: new EmberBobbin.ForgeReadyScene({
+        [GameStates.PLAYING]: new EmberBobbin.BellowsRoomScene({
           config,
           emberSystem: this.emberSystem,
           onReturnHome: () => this.stateManager.transitionTo(GameStates.HOME),

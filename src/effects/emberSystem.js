@@ -174,29 +174,31 @@
      * Renders background ash and soft deep-field embers.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
+     * @param {number} [alphaScale=1]
      */
-    renderBackground(ctx, elapsed) {
+    renderBackground(ctx, elapsed, alphaScale = 1) {
       ctx.save();
       for (const ash of this.ashMotes) {
         ctx.save();
         ctx.translate(ash.x, ash.y);
         ctx.rotate(ash.rotation);
-        ctx.fillStyle = `rgba(110, 92, 82, ${ash.alpha})`;
+        ctx.fillStyle = `rgba(110, 92, 82, ${(ash.alpha * alphaScale).toFixed(3)})`;
         ctx.fillRect(-ash.size * 0.5, -ash.size * 0.35, ash.size, ash.size * 0.7);
         ctx.restore();
       }
       ctx.restore();
 
-      this._renderEmberLayer(ctx, this.backEmbers, elapsed, false);
+      this._renderEmberLayer(ctx, this.backEmbers, elapsed, false, alphaScale);
     }
 
     /**
      * Renders bright foreground sparks and active click-burst sparks.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} elapsed
+     * @param {number} [alphaScale=1]
      */
-    renderForeground(ctx, elapsed) {
-      this._renderEmberLayer(ctx, this.frontEmbers, elapsed, true);
+    renderForeground(ctx, elapsed, alphaScale = 1) {
+      this._renderEmberLayer(ctx, this.frontEmbers, elapsed, true, alphaScale);
 
       if (this.burstSparks.length === 0) return;
 
@@ -226,15 +228,16 @@
      * @param {Array<object>} list
      * @param {number} elapsed
      * @param {boolean} withTrail
+     * @param {number} [alphaScale=1]
      */
-    _renderEmberLayer(ctx, list, elapsed, withTrail) {
+    _renderEmberLayer(ctx, list, elapsed, withTrail, alphaScale = 1) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
       for (const p of list) {
         const heightFade = Math.min(1, Math.max(0, p.y / (this.height * 0.25)));
         const flicker = 0.72 + 0.28 * Math.sin(elapsed * p.flickerSpeed + p.phase);
-        const alpha = p.alpha * flicker * heightFade;
+        const alpha = p.alpha * flicker * heightFade * alphaScale;
         if (alpha <= 0.01) continue;
 
         const glowRadius = p.radius * (withTrail ? 3.4 : 4.2);
