@@ -802,10 +802,10 @@
     _drawReversalHud(ctx, elapsed) {
       const { x, y, width, height } = this.playableArea;
       const cx = x + width * 0.5;
-      const panelW = 480;
+      const panelW = 548;
       const panelH = 26;
       const panelX = cx - panelW * 0.5;
-      const panelY = y + height - 58;
+      const panelY = y + height - 56;
 
       const remaining = this.getActivationsUntilReversal();
       const isFlash = this.reversalFlashTimer > 0;
@@ -814,13 +814,13 @@
       ctx.save();
 
       EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, panelX, panelY, panelW, panelH, 5);
-      ctx.fillStyle = isFlash ? 'rgba(54, 24, 12, 0.94)' : 'rgba(16, 10, 8, 0.86)';
+      ctx.fillStyle = isFlash ? 'rgba(54, 24, 12, 0.94)' : 'rgba(16, 10, 8, 0.9)';
       ctx.fill();
       ctx.strokeStyle = isFlash
         ? `rgba(255, 198, 92, ${(0.7 + 0.3 * Math.sin(elapsed * 22)).toFixed(3)})`
         : this.isReversed
-          ? 'rgba(255, 134, 62, 0.48)'
-          : 'rgba(216, 155, 75, 0.25)';
+          ? 'rgba(255, 134, 62, 0.54)'
+          : 'rgba(216, 155, 75, 0.28)';
       ctx.lineWidth = isFlash ? 1.6 : 1.1;
       ctx.stroke();
 
@@ -828,20 +828,26 @@
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillStyle = this.isReversed ? this.palette.emberHot : this.palette.ashText;
+      ctx.fillStyle = this.isReversed ? this.palette.emberHot : this.palette.ivoryText;
       const dirLabel = this.isReversed ? '↺ COUNTER-FLOW' : '↻ STEADY FLOW';
       ctx.fillText(`CONVEYORS: ${dirLabel}`, panelX + 14, centerY + 0.5);
 
+      // Center-left: Total conveyor activation counter shown on all five levels
+      ctx.textAlign = 'center';
+      ctx.fillStyle = this.palette.goldTrim;
+      const actLabel = `ACT: ${this.totalActivations}`;
+      ctx.fillText(actLabel, this.reversalEnabled ? cx - 22 : cx + 18, centerY + 0.5);
+
       if (!this.reversalEnabled) {
         ctx.textAlign = 'right';
-        ctx.fillStyle = 'rgba(196, 180, 165, 0.7)';
-        ctx.fillText('NO REVERSAL ON LEVEL 1', panelX + panelW - 14, centerY + 0.5);
+        ctx.fillStyle = 'rgba(196, 180, 165, 0.8)';
+        ctx.fillText('NO REVERSAL (LVL 1)', panelX + panelW - 14, centerY + 0.5);
         ctx.restore();
         return;
       }
 
-      // Center: 3 activation pips tracking progress toward next reversal
-      const pipStartX = cx + 22;
+      // Center-right: 3 activation pips tracking progress toward next reversal
+      const pipStartX = cx + 28;
       for (let i = 0; i < this.reversalInterval; i++) {
         const px = pipStartX + i * 16;
         const filled = i < this.activationsSinceReversal;
@@ -857,7 +863,7 @@
         } else {
           ctx.fillStyle = '#120b09';
           ctx.fill();
-          ctx.strokeStyle = isFlash ? this.palette.emberCore : 'rgba(185, 174, 164, 0.4)';
+          ctx.strokeStyle = isFlash ? this.palette.emberCore : 'rgba(185, 174, 164, 0.45)';
           ctx.lineWidth = 1.1;
           ctx.stroke();
         }

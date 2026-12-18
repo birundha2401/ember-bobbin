@@ -872,28 +872,28 @@
       const { x, y, width } = this.playableArea;
       const cx = x + width * 0.5;
       const panelW = 548;
-      const panelH = 54;
+      const panelH = 56;
       const panelX = cx - panelW * 0.5;
-      const panelY = y + 12;
+      const panelY = y + 10;
 
       ctx.save();
 
       EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, panelX, panelY, panelW, panelH, 7);
-      ctx.fillStyle = 'rgba(18, 11, 9, 0.85)';
+      ctx.fillStyle = 'rgba(16, 10, 8, 0.9)';
       ctx.fill();
       ctx.strokeStyle =
         this.threadSpool.emptyAlertTimer > 0
-          ? 'rgba(255, 86, 58, 0.75)'
-          : 'rgba(216, 155, 75, 0.24)';
+          ? 'rgba(255, 86, 58, 0.85)'
+          : 'rgba(216, 155, 75, 0.3)';
       ctx.lineWidth = this.threadSpool.emptyAlertTimer > 0 ? 1.6 : 1.2;
       ctx.stroke();
 
-      const meterW = 158;
-      const gap = 19;
+      const meterW = 160;
+      const gap = 16;
       const startX = panelX + 18;
-      const labelY = panelY + 15;
-      const barY = panelY + 31;
-      const barH = 11;
+      const labelY = panelY + 16;
+      const barY = panelY + 33;
+      const barH = 12;
 
       this._drawTensionMeter(ctx, startX, labelY, barY, meterW, barH, elapsed);
       this._drawSpoolMeter(ctx, startX + meterW + gap, labelY, barY, meterW, barH, elapsed);
@@ -942,7 +942,7 @@
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillStyle = this.palette.ashText;
+      ctx.fillStyle = this.palette.ivoryText;
       ctx.fillText('TENSION', x, labelY);
 
       ctx.textAlign = 'right';
@@ -950,7 +950,9 @@
       const rightText =
         status === 'SNAPPED'
           ? `SNAPPED ${Math.round(ts.getRecoveryProgress() * 100)}%`
-          : `${status} ${Math.round(tension * 100)}%`;
+          : status === 'NONE'
+            ? 'EMPTY 0%'
+            : `${status} ${Math.round(tension * 100)}%`;
       ctx.fillText(rightText, x + w, labelY);
 
       // Track background
@@ -1095,7 +1097,7 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = this.palette.ashText;
-      ctx.fillText('SEAM', x, labelY);
+      ctx.fillText('SEAM PROGRESS', x, labelY);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = this.seamPattern.isComplete() ? this.palette.emberCore : this.palette.goldTrim;
@@ -1140,9 +1142,9 @@
       const { x, y, width } = this.playableArea;
       const cx = x + width * 0.5;
       const panelW = 548;
-      const panelH = 68;
+      const panelH = 66;
       const panelX = cx - panelW * 0.5;
-      const panelY = y + 72;
+      const panelY = y + 70;
 
       const patternState = this.seamPattern;
       const sections = patternState.sections;
@@ -1288,7 +1290,7 @@
           ? this.palette.emberCore
           : isCurrent
             ? this.palette.ivoryText
-            : 'rgba(196, 180, 165, 0.55)';
+            : 'rgba(220, 206, 192, 0.78)';
         ctx.fillText(codeLabel, tx + tileW * 0.5, centerRowY + 0.5);
 
         ctx.restore();
@@ -1768,8 +1770,8 @@
 
       // Subtle node nameplate & sequence / warning status badge beneath spool
       const keyTag = `[${nodeIndex + 1}]`;
-      const nameOffsetY = outerRadius <= 40 ? outerRadius + 22 : outerRadius + 28;
-      const badgeOffsetY = outerRadius <= 40 ? outerRadius + 35 : outerRadius + 43;
+      const nameOffsetY = outerRadius <= 40 ? outerRadius + 18 : outerRadius + 26;
+      const badgeOffsetY = outerRadius <= 40 ? outerRadius + 30 : outerRadius + 40;
       ctx.font = `600 10px ${this.fonts.UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

@@ -661,14 +661,24 @@
     _drawHazardWarning(ctx, elapsed) {
       const { x, y, width } = this.playableArea;
       const cx = x + width * 0.5;
-      const pulse = 0.72 + 0.28 * Math.sin(elapsed * 20);
+      const pillY = y + 186;
+      const msg = 'CHARCOAL DRAFT COLLISION · REPOSITION TO SAFE NODE';
+      const pulse = 0.74 + 0.26 * Math.sin(elapsed * 20);
 
       ctx.save();
       ctx.font = `700 11px ${this.fonts.UI}`;
+      const pillW = Math.min(width - 28, Math.max(300, ctx.measureText(msg).width + 26));
+      EmberBobbin.ForgePrimitives.traceChamferedRect(ctx, cx - pillW * 0.5, pillY - 11, pillW, 22, 4);
+      ctx.fillStyle = 'rgba(34, 11, 9, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 96, 62, ${(0.75 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = `rgba(255, 104, 68, ${pulse.toFixed(3)})`;
-      ctx.fillText('CHARCOAL DRAFT COLLISION · REPOSITION TO SAFE NODE', cx, y + 186);
+      ctx.fillStyle = `rgba(255, 134, 102, ${pulse.toFixed(3)})`;
+      ctx.fillText(msg, cx, pillY + 0.5);
       ctx.restore();
     }
 
