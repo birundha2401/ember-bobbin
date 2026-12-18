@@ -296,5 +296,148 @@
     },
   };
 
+  /**
+   * Reusable Canvas button controller managing hover animation, press state,
+   * and click-lock protection against duplicate activation.
+   */
+  class ForgeButton {
+    /**
+     * @param {{
+     *   bounds: { x: number, y: number, width: number, height: number },
+     *   label: string,
+     *   variant?: 'primary' | 'secondary',
+     *   onClick: () => boolean | void
+     * }} options
+     */
+    constructor({ bounds, label, variant = 'primary', onClick }) {
+      this.bounds = bounds;
+      this.label = label;
+      this.variant = variant;
+      this.onClick = onClick;
+
+      this.hovered = false;
+      this.pressed = false;
+      this.hoverAmount = 0;
+      this.locked = false;
+    }
+
+    /**
+     * Resets transient hover, press, and lock state.
+     */
+    reset() {
+      this.hovered = false;
+      this.pressed = false;
+      this.hoverAmount = 0;
+      this.locked = false;
+    }
+
+    /**
+     * Clears active press/hover without changing hoverAmount abruptly unless needed.
+     */
+    cancelInput() {
+      this.hovered = false;
+      this.pressed = false;
+    }
+
+    /**
+     * Smoothly interpolates hover glow intensity.
+     * @param {number} dt
+     */
+    update(dt) {
+      const target = this.hovered && !this.locked ? 1 : 0;
+      this.hoverAmount += (target - this.hoverAmount) * Math.min(1, dt * 9);
+    }
+
+    /**
+     * Updates hover state from logical pointer coordinates.
+     * @param {number} x
+     * @param {number} y
+     * @returns {string} Desired CSS cursor.
+     */
+    onPointerMove(x, y) {
+      if (this.locked) {
+        this.hovered = false;
+        this.pressed = false;
+        return 'default';
+      }
+
+      const hit = ForgePrimitives.hitTestRect(this.bounds, x, y);
+      this.hovered = hit;
+      if (!hit) {
+        this.pressed = false;
+      }
+      return hit ? 'pointer' : 'default';
+    }
+
+    /**
+     * Begins press tracking when pointer lands inside button bounds.
+     * @param {number} x
+     * @param {number} y
+     * @returns {boolean} True if hit.
+     */
+    onPointerDown(x, y) {
+      if (this.locked) return false;
+      const hit = ForgePrimitives.hitTestRect(this.bounds, x, y);
+      if (hit) {
+        this.pressed = true;
+      }
+      return hit;
+    }
+
+    /**
+     * Completes click if pointer was pressed and released inside button bounds.
+     * @param {number} x
+     * @param {number} y
+     * @returns {boolean} True if activated.
+     */
+    onPointerUp(x, y) {
+      const wasPressed = this.pressed;
+      this.pressed = false;
+
+      if (this.locked || !wasPressed) return false;
+      if (!ForgePrimitives.hitTestRect(this.bounds, x, y)) return false;
+
+      return this.activate();
+    }
+
+    /**
+     * Invokes onClick once and locks further activations until reset.
+     * @returns {boolean} True if activation succeeded.
+     */
+    activate() {
+      if (this.locked) return false;
+      this.locked = true;
+      this.pressed = false;
+
+      const accepted = this.onClick ? this.onClick() !== false : true;
+      if (!accepted) {
+        this.locked = false;
+      }
+      return accepted;
+    }
+
+    /**
+     * Renders the button using ForgePrimitives.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} elapsed
+     * @param {object} palette
+     * @param {object} fonts
+     */
+    render(ctx, elapsed, palette, fonts) {
+      ForgePrimitives.drawForgedButton(ctx, {
+        bounds: this.bounds,
+        label: this.label,
+        hovered: this.hovered,
+        pressed: this.pressed,
+        hoverAmount: this.hoverAmount,
+        elapsed,
+        palette,
+        fonts,
+        variant: this.variant,
+      });
+    }
+  }
+
   EmberBobbin.ForgePrimitives = ForgePrimitives;
+  EmberBobbin.ForgeButton = ForgeButton;
 })(window);

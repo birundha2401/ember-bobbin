@@ -11,9 +11,8 @@
     /**
      * @param {{
      *   config: object,
-     *   stateManager: object,
      *   emberSystem: object,
-     *   onStartGame: () => void
+     *   onStartGame: () => boolean | void
      * }} deps
      */
     constructor({ config, emberSystem, onStartGame }) {
@@ -24,21 +23,33 @@
       this.onStartGame = onStartGame;
 
       const cx = config.LOGICAL_WIDTH * 0.5;
-      this.startButton = {
+      this.startButton = new EmberBobbin.ForgeButton({
         bounds: { x: cx - 150, y: 500, width: 300, height: 68 },
-        hovered: false,
-        pressed: false,
-        hoverAmount: 0,
-      };
+        label: 'START GAME',
+        variant: 'primary',
+        onClick: () => this._triggerStart(),
+      });
     }
 
     /**
      * Resets transient interaction state when entering the scene.
      */
     onEnter() {
-      this.startButton.hovered = false;
-      this.startButton.pressed = false;
-      this.startButton.hoverAmount = 0;
+      this.startButton.reset();
+    }
+
+    /**
+     * Clears transient hover/press state when leaving the scene.
+     */
+    onExit() {
+      this.startButton.cancelInput();
+    }
+
+    /**
+     * Clears active press state on pointer cancellation or window blur.
+     */
+    onCancelInput() {
+      this.startButton.cancelInput();
     }
 
     /**
@@ -46,9 +57,7 @@
      * @param {number} dt
      */
     update(dt) {
-      const target = this.startButton.hovered ? 1 : 0;
-      const speed = 9;
-      this.startButton.hoverAmount += (target - this.startButton.hoverAmount) * Math.min(1, dt * speed);
+      this.startButton.update(dt);
     }
 
     /**
@@ -58,12 +67,7 @@
      * @returns {string} Desired CSS cursor.
      */
     onPointerMove(x, y) {
-      const hit = EmberBobbin.ForgePrimitives.hitTestRect(this.startButton.bounds, x, y);
-      this.startButton.hovered = hit;
-      if (!hit) {
-        this.startButton.pressed = false;
-      }
-      return hit ? 'pointer' : 'default';
+      return this.startButton.onPointerMove(x, y);
     }
 
     /**
@@ -72,9 +76,7 @@
      * @param {number} y
      */
     onPointerDown(x, y) {
-      if (EmberBobbin.ForgePrimitives.hitTestRect(this.startButton.bounds, x, y)) {
-        this.startButton.pressed = true;
-      }
+      this.startButton.onPointerDown(x, y);
     }
 
     /**
@@ -83,12 +85,7 @@
      * @param {number} y
      */
     onPointerUp(x, y) {
-      const wasPressed = this.startButton.pressed;
-      this.startButton.pressed = false;
-
-      if (wasPressed && EmberBobbin.ForgePrimitives.hitTestRect(this.startButton.bounds, x, y)) {
-        this._triggerStart();
-      }
+      this.startButton.onPointerUp(x, y);
     }
 
     /**
@@ -96,19 +93,24 @@
      * @param {KeyboardEvent} event
      */
     onKeyDown(event) {
+      if (event.repeat) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        this._triggerStart();
+        this.startButton.activate();
       }
     }
 
     /**
-     * Emits a forge spark burst and triggers the Start Game callback.
+     * Emits a forge spark burst and triggers the Start Game transition.
+     * @returns {boolean} True if transition started.
      */
     _triggerStart() {
+      const started = this.onStartGame() !== false;
+      if (!started) return false;
+
       const { x, y, width, height } = this.startButton.bounds;
       this.emberSystem.emitBurst(x + width * 0.5, y + height * 0.5, 28);
-      this.onStartGame();
+      return true;
     }
 
     /**
@@ -126,17 +128,7 @@
       this._drawBlacksmithCrest(ctx, w * 0.5, 198, elapsed);
       this._drawTitleBlock(ctx, w * 0.5, 368, elapsed);
 
-      primitives.drawForgedButton(ctx, {
-        bounds: this.startButton.bounds,
-        label: 'START GAME',
-        hovered: this.startButton.hovered,
-        pressed: this.startButton.pressed,
-        hoverAmount: this.startButton.hoverAmount,
-        elapsed,
-        palette: this.palette,
-        fonts: this.fonts,
-        variant: 'primary',
-      });
+      this.startButton.render(ctx, elapsed, this.palette, this.fonts);
 
       this._drawFooterNote(ctx, w * 0.5, 650);
 

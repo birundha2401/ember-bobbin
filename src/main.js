@@ -53,11 +53,17 @@
      * Subscribes to state changes to run scene lifecycle hooks.
      */
     _bindStateEvents() {
-      this.stateManager.subscribe((nextState) => {
-        const scene = this.scenes[nextState];
-        if (scene && typeof scene.onEnter === 'function') {
-          scene.onEnter();
+      this.stateManager.subscribe((nextState, prevState) => {
+        const previousScene = prevState ? this.scenes[prevState] : null;
+        if (previousScene && typeof previousScene.onExit === 'function') {
+          previousScene.onExit();
         }
+
+        const nextScene = this.scenes[nextState];
+        if (nextScene && typeof nextScene.onEnter === 'function') {
+          nextScene.onEnter();
+        }
+
         this.canvasManager.setCursor('default');
       });
     }
@@ -67,11 +73,22 @@
      * @param {HTMLCanvasElement} canvas
      */
     _bindInputEvents(canvas) {
+      const cancelSceneInput = () => {
+        const scene = this._getActiveScene();
+        if (scene && typeof scene.onCancelInput === 'function') {
+          scene.onCancelInput();
+        }
+        this.canvasManager.setCursor('default');
+      };
+
       canvas.addEventListener('pointermove', (event) => {
-        if (this.stateManager.transition.active) return;
+        if (this.stateManager.isTransitioning()) {
+          this.canvasManager.setCursor('default');
+          return;
+        }
         const { x, y, inside } = this.canvasManager.clientToLogical(event.clientX, event.clientY);
         if (!inside) {
-          this.canvasManager.setCursor('default');
+          cancelSceneInput();
           return;
         }
         const scene = this._getActiveScene();
@@ -80,7 +97,9 @@
       });
 
       canvas.addEventListener('pointerdown', (event) => {
-        if (this.stateManager.transition.active) return;
+        if (this.stateManager.isTransitioning()) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+
         const { x, y, inside } = this.canvasManager.clientToLogical(event.clientX, event.clientY);
         if (!inside) return;
         const scene = this._getActiveScene();
@@ -90,7 +109,11 @@
       });
 
       global.addEventListener('pointerup', (event) => {
-        if (this.stateManager.transition.active) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (this.stateManager.isTransitioning()) {
+          cancelSceneInput();
+          return;
+        }
         const { x, y } = this.canvasManager.clientToLogical(event.clientX, event.clientY);
         const scene = this._getActiveScene();
         if (scene.onPointerUp) {
@@ -98,16 +121,12 @@
         }
       });
 
-      canvas.addEventListener('pointerleave', () => {
-        const scene = this._getActiveScene();
-        if (scene.onPointerMove) {
-          scene.onPointerMove(-1, -1);
-        }
-        this.canvasManager.setCursor('default');
-      });
+      canvas.addEventListener('pointerleave', cancelSceneInput);
+      canvas.addEventListener('pointercancel', cancelSceneInput);
+      global.addEventListener('blur', cancelSceneInput);
 
       global.addEventListener('keydown', (event) => {
-        if (this.stateManager.transition.active) return;
+        if (this.stateManager.isTransitioning()) return;
         const scene = this._getActiveScene();
         if (scene.onKeyDown) {
           scene.onKeyDown(event);

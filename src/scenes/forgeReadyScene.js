@@ -12,7 +12,7 @@
      * @param {{
      *   config: object,
      *   emberSystem: object,
-     *   onReturnHome: () => void
+     *   onReturnHome: () => boolean | void
      * }} deps
      */
     constructor({ config, emberSystem, onReturnHome }) {
@@ -23,26 +23,31 @@
       this.onReturnHome = onReturnHome;
 
       const cx = config.LOGICAL_WIDTH * 0.5;
-      this.backButton = {
+      this.backButton = new EmberBobbin.ForgeButton({
         bounds: { x: cx - 125, y: 455, width: 250, height: 54 },
-        hovered: false,
-        pressed: false,
-        hoverAmount: 0,
-      };
+        label: 'RETURN TO HOME',
+        variant: 'secondary',
+        onClick: () => this.onReturnHome(),
+      });
     }
 
     onEnter() {
-      this.backButton.hovered = false;
-      this.backButton.pressed = false;
-      this.backButton.hoverAmount = 0;
+      this.backButton.reset();
+    }
+
+    onExit() {
+      this.backButton.cancelInput();
+    }
+
+    onCancelInput() {
+      this.backButton.cancelInput();
     }
 
     /**
      * @param {number} dt
      */
     update(dt) {
-      const target = this.backButton.hovered ? 1 : 0;
-      this.backButton.hoverAmount += (target - this.backButton.hoverAmount) * Math.min(1, dt * 9);
+      this.backButton.update(dt);
     }
 
     /**
@@ -51,12 +56,7 @@
      * @returns {string}
      */
     onPointerMove(x, y) {
-      const hit = EmberBobbin.ForgePrimitives.hitTestRect(this.backButton.bounds, x, y);
-      this.backButton.hovered = hit;
-      if (!hit) {
-        this.backButton.pressed = false;
-      }
-      return hit ? 'pointer' : 'default';
+      return this.backButton.onPointerMove(x, y);
     }
 
     /**
@@ -64,9 +64,7 @@
      * @param {number} y
      */
     onPointerDown(x, y) {
-      if (EmberBobbin.ForgePrimitives.hitTestRect(this.backButton.bounds, x, y)) {
-        this.backButton.pressed = true;
-      }
+      this.backButton.onPointerDown(x, y);
     }
 
     /**
@@ -74,21 +72,17 @@
      * @param {number} y
      */
     onPointerUp(x, y) {
-      const wasPressed = this.backButton.pressed;
-      this.backButton.pressed = false;
-
-      if (wasPressed && EmberBobbin.ForgePrimitives.hitTestRect(this.backButton.bounds, x, y)) {
-        this.onReturnHome();
-      }
+      this.backButton.onPointerUp(x, y);
     }
 
     /**
      * @param {KeyboardEvent} event
      */
     onKeyDown(event) {
+      if (event.repeat) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        this.onReturnHome();
+        this.backButton.activate();
       }
     }
 
@@ -104,7 +98,7 @@
       this.emberSystem.renderBackground(ctx, elapsed);
 
       // Centered forged status plaque
-      const cardW = 580;
+      const cardW = 600;
       const cardH = 270;
       const cardX = (w - cardW) * 0.5;
       const cardY = 200;
@@ -122,28 +116,18 @@
 
       ctx.font = `700 32px ${this.fonts.DISPLAY}`;
       ctx.fillStyle = this.palette.ivoryText;
-      ctx.fillText('THE HEARTH IS LIT', w * 0.5, 282);
+      ctx.fillText('THE HEARTH IS LIT', w * 0.5, 280);
 
       ctx.font = `400 16px ${this.fonts.UI}`;
       ctx.fillStyle = this.palette.ashText;
-      ctx.fillText('State switched to PLAYING. Gameplay and levels will be forged next.', w * 0.5, 342);
+      ctx.fillText('Gameplay screen connected. Mechanics and levels will be forged next.', w * 0.5, 338);
 
       ctx.font = `500 12px ${this.fonts.UI}`;
       ctx.fillStyle = 'rgba(196, 180, 165, 0.55)';
-      ctx.fillText('ACTIVE STATE: PLAYING   ·   PRESS ESC TO RETURN', w * 0.5, 396);
+      ctx.fillText('GAME STATE: PLAYING   ·   PRESS ESC TO RETURN HOME', w * 0.5, 394);
       ctx.restore();
 
-      primitives.drawForgedButton(ctx, {
-        bounds: this.backButton.bounds,
-        label: 'RETURN TO HOME',
-        hovered: this.backButton.hovered,
-        pressed: this.backButton.pressed,
-        hoverAmount: this.backButton.hoverAmount,
-        elapsed,
-        palette: this.palette,
-        fonts: this.fonts,
-        variant: 'secondary',
-      });
+      this.backButton.render(ctx, elapsed, this.palette, this.fonts);
 
       this.emberSystem.renderForeground(ctx, elapsed);
       primitives.drawForgedFrame(ctx, w, h, this.palette);
