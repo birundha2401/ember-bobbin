@@ -35,6 +35,7 @@
           emberSystem: this.emberSystem,
           progression: this.progression,
           audio: this.audio,
+          isTransitioning: () => this.stateManager.isTransitioning(),
           onReturnHome: () => this.stateManager.transitionTo(GameStates.HOME),
           onGrandVictory: () => this.enterGrandVictory(),
         }),

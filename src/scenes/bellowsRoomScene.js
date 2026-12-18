@@ -19,13 +19,14 @@
      *   onGrandVictory?: () => boolean | void
      * }} deps
      */
-    constructor({ config, emberSystem, progression, audio, onReturnHome, onGrandVictory }) {
+    constructor({ config, emberSystem, progression, audio, isTransitioning, onReturnHome, onGrandVictory }) {
       this.config = config;
       this.palette = config.PALETTE;
       this.fonts = config.FONTS;
       this.emberSystem = emberSystem;
       this.progression = progression || new EmberBobbin.ProgressionManager(config);
       this.audio = audio || new EmberBobbin.ForgeAudio(config);
+      this.isTransitioning = typeof isTransitioning === 'function' ? isTransitioning : () => false;
       this.onReturnHome = onReturnHome;
       this.onGrandVictory = onGrandVictory || (() => false);
 
@@ -224,6 +225,11 @@
       this.charcoalDrafts.configureForLevel(allowed);
       this.bobbin.loadSeamPattern(allowed);
 
+      if (this.emberSystem && Array.isArray(this.emberSystem.burstSparks)) {
+        this.emberSystem.burstSparks.length = 0;
+      }
+      this.audio.updateWindingLoop(false);
+
       this.retryButton.variant = 'secondary';
       this.retryButton.reset();
       this.continueButton.reset();
@@ -238,6 +244,7 @@
      * @returns {boolean}
      */
     restartLevel() {
+      if (this.isTransitioning()) return false;
       this.configureForLevel(this.currentLevel);
       this._pointerPos = { x: -1, y: -1, inside: false };
       return true;
@@ -332,7 +339,7 @@
       this.environment.update(dt, elapsed);
       this.conveyorSystem.update(dt);
 
-      if (this._isOverlayActive()) {
+      if (this._isOverlayActive() || this.isTransitioning()) {
         this.audio.updateWindingLoop(false);
         const { left, right } = this._getOverlayButtons();
         left.update(dt);
@@ -395,8 +402,10 @@
      * Captures completion metrics and triggers celebratory forge sparks.
      */
     _handleLevelComplete() {
-      if (this._isOverlayActive()) return;
+      if (this._isOverlayActive() || this.isTransitioning()) return;
       this.levelCompleted = true;
+      this.levelFailed = false;
+      this.failureStats = null;
       this.confirmingNextLevel = false;
       this.bobbin.cancelInput();
       this.retryButton.variant = 'secondary';
@@ -422,8 +431,10 @@
      * @param {string} reason
      */
     _handleLevelFailed(reason) {
-      if (this._isOverlayActive()) return;
+      if (this._isOverlayActive() || this.isTransitioning()) return;
       this.levelFailed = true;
+      this.levelCompleted = false;
+      this.completionStats = null;
       this.confirmingNextLevel = false;
       this.failReason = reason || 'SPOOL DEPLETED BEFORE SEAM COMPLETION';
       this.bobbin.cancelInput();

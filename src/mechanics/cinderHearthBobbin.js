@@ -211,6 +211,7 @@
       this.invalidNodeId = null;
       this.invalidTimer = 0;
       this.lastInvalidReason = null;
+      this.hazardPenaltyTimer = 0;
       this._threadFlowPhase = 0;
 
       for (const node of this.nodes) {
@@ -242,7 +243,7 @@
       this._dragAngularDelta = 0;
       this._reverseDragAccum = 0;
       this._awaitingNodeSwitch = false;
-      this.targetTension = this.bobbinCfg.BASE_TENSION;
+      this.targetTension = this.tensionSystem.settings.baseTension;
     }
 
     /**
@@ -797,7 +798,10 @@
             );
           }
 
-          if (drainResult.empty) {
+          const nextWrap = activeNode.wrapProgress + wrapDelta;
+          const completedOnLastThread = nextWrap >= 1 && drainResult.consumed > 0;
+
+          if (drainResult.empty && !completedOnLastThread) {
             activeNode.wrapProgress = 0;
             this.windingProgress = this.seamPattern.getProgress(0);
             if (drainResult.justEmptied) {
@@ -805,8 +809,6 @@
             }
             this._syncInteractionState();
           } else {
-            const nextWrap = activeNode.wrapProgress + wrapDelta;
-
             if (nextWrap >= 1) {
               activeNode.wrapProgress = 0;
               activeNode.completedWraps += 1;
@@ -825,9 +827,14 @@
                 this.onValidActivation(stepResult);
               }
 
-              // Require a deliberate switch or fresh press before starting the next section
-              this._awaitingNodeSwitch = true;
-              this._syncInteractionState();
+              if (!stepResult.patternComplete && drainResult.empty) {
+                this._triggerInvalidSequence(activeNode.id, 'SPOOL EMPTY');
+                this._syncInteractionState();
+              } else {
+                // Require a deliberate switch or fresh press before starting the next section
+                this._awaitingNodeSwitch = true;
+                this._syncInteractionState();
+              }
             } else {
               activeNode.wrapProgress = nextWrap;
               this.windingProgress = this.seamPattern.getProgress(nextWrap);

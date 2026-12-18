@@ -89,6 +89,7 @@
       this.smokePuffs = [];
       this.draftEmbers = [];
       this._spawnTimer = 0.4;
+      this._nextId = 1;
       this.inDanger = false;
       this.isSafe = true;
       this.collidingDraftIds = [];
