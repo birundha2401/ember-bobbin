@@ -51,19 +51,47 @@
       }),
     }),
 
+    LEVELS: Object.freeze({
+      1: Object.freeze({
+        id: 1,
+        title: 'THE FIRST FORGE',
+        subtitle: 'BASIC SEAM WINDING',
+      }),
+      2: Object.freeze({
+        id: 2,
+        title: 'BELLOWS RHYTHM',
+        subtitle: 'LOCKED STITCHES & DRAFTS',
+      }),
+      3: Object.freeze({
+        id: 3,
+        title: 'CROSSWIND LOOM',
+        subtitle: 'FULL PERIMETER CONVEYORS',
+      }),
+      4: Object.freeze({
+        id: 4,
+        title: 'WHITE-HOT TEMPER',
+        subtitle: 'HIGH TENSION WEAVING',
+      }),
+      5: Object.freeze({
+        id: 5,
+        title: 'MASTER HEARTH',
+        subtitle: 'CRUCIBLE GAUNTLET',
+      }),
+    }),
+
     TENSION: Object.freeze({
       LEVEL_SETTINGS: Object.freeze({
         1: Object.freeze({
-          baseTension: 0.28,
-          safeMin: 0.40,
-          safeMax: 0.80,
+          baseTension: 0.26,
+          safeMin: 0.38,
+          safeMax: 0.82,
           snapLimit: 0.98,
-          riseRate: 0.22,
-          coolRate: 0.34,
-          dragMultiplier: 0.14,
-          snapCooldown: 1.1,
-          excessSpeedScale: 0.55,
-          excessWearScale: 1.35,
+          riseRate: 0.20,
+          coolRate: 0.38,
+          dragMultiplier: 0.12,
+          snapCooldown: 1.0,
+          excessSpeedScale: 0.60,
+          excessWearScale: 1.25,
         }),
         2: Object.freeze({
           baseTension: 0.30,
@@ -156,32 +184,37 @@
       LEVEL_SETTINGS: Object.freeze({
         1: Object.freeze({
           tracks: Object.freeze(['upper', 'lower']),
-          speed: 58,
+          speed: 52,
           componentsPerTrack: 2,
-          reversalInterval: 3,
+          reversalEnabled: false,
+          reversalInterval: 0,
         }),
         2: Object.freeze({
           tracks: Object.freeze(['upper', 'lower', 'left']),
           speed: 68,
           componentsPerTrack: 2,
+          reversalEnabled: true,
           reversalInterval: 3,
         }),
         3: Object.freeze({
           tracks: Object.freeze(['upper', 'right', 'lower', 'left']),
           speed: 76,
           componentsPerTrack: 3,
+          reversalEnabled: true,
           reversalInterval: 3,
         }),
         4: Object.freeze({
           tracks: Object.freeze(['upper', 'right', 'lower', 'left']),
           speed: 86,
           componentsPerTrack: 3,
+          reversalEnabled: true,
           reversalInterval: 3,
         }),
         5: Object.freeze({
           tracks: Object.freeze(['upper', 'right', 'lower', 'left']),
           speed: 98,
           componentsPerTrack: 4,
+          reversalEnabled: true,
           reversalInterval: 3,
         }),
       }),

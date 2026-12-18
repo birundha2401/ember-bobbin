@@ -63,6 +63,7 @@
 
       this.level = 1;
       this.settings = { ...this.conveyorCfg.LEVEL_SETTINGS[1] };
+      this.reversalEnabled = false;
       this.reversalInterval = this.conveyorCfg.REVERSAL_INTERVAL;
 
       this.conveyors = [];
@@ -108,7 +109,13 @@
         ...this.getSettingsForLevel(clamped),
         ...(overrides && typeof overrides === 'object' ? overrides : {}),
       };
-      this.reversalInterval = Math.max(1, Math.floor(this.settings.reversalInterval || 3));
+      this.reversalEnabled =
+        typeof this.settings.reversalEnabled === 'boolean'
+          ? this.settings.reversalEnabled
+          : clamped > 1;
+      this.reversalInterval = this.reversalEnabled
+        ? Math.max(1, Math.floor(this.settings.reversalInterval || 3))
+        : 0;
       this.reset();
     }
 
@@ -278,6 +285,18 @@
     registerActivation() {
       this.totalActivations += 1;
       this.activationCount = this.totalActivations;
+
+      if (!this.reversalEnabled || this.reversalInterval <= 0) {
+        return {
+          totalActivations: this.totalActivations,
+          activationCount: this.activationCount,
+          activationsSinceReversal: 0,
+          reversedNow: false,
+          isReversed: false,
+          activationsRemaining: 0,
+        };
+      }
+
       this.activationsSinceReversal += 1;
 
       const reversedNow = this.activationsSinceReversal >= this.reversalInterval;
@@ -298,9 +317,10 @@
 
     /**
      * Reverses all adjacent conveyor directions (right <-> left, up <-> down)
-     * and initiates smooth animated direction transitions.
+     * and initiates smooth animated direction transitions when reversal is enabled.
      */
     triggerReversal() {
+      if (!this.reversalEnabled) return;
       this.isReversed = !this.isReversed;
       this.reversalCount += 1;
       this.reversalFlashTimer = 1.05;
@@ -341,9 +361,10 @@
     }
 
     /**
-     * @returns {number} Number of valid activations remaining until next reversal (1..reversalInterval).
+     * @returns {number} Number of valid activations remaining until next reversal (0 if disabled).
      */
     getActivationsUntilReversal() {
+      if (!this.reversalEnabled || this.reversalInterval <= 0) return 0;
       return Math.max(1, this.reversalInterval - this.activationsSinceReversal);
     }
 
@@ -808,8 +829,16 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = this.isReversed ? this.palette.emberHot : this.palette.ashText;
-      const dirLabel = this.isReversed ? '↺ COUNTER-FLOW' : '↻ FORWARD FLOW';
+      const dirLabel = this.isReversed ? '↺ COUNTER-FLOW' : '↻ STEADY FLOW';
       ctx.fillText(`CONVEYORS: ${dirLabel}`, panelX + 14, centerY + 0.5);
+
+      if (!this.reversalEnabled) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(196, 180, 165, 0.7)';
+        ctx.fillText('NO REVERSAL ON LEVEL 1', panelX + panelW - 14, centerY + 0.5);
+        ctx.restore();
+        return;
+      }
 
       // Center: 3 activation pips tracking progress toward next reversal
       const pipStartX = cx + 22;
@@ -859,6 +888,7 @@
     getState() {
       return {
         level: this.level,
+        reversalEnabled: this.reversalEnabled,
         totalActivations: this.totalActivations,
         activationCount: this.activationCount,
         activationsSinceReversal: this.activationsSinceReversal,
