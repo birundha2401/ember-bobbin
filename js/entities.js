@@ -115,32 +115,36 @@ export class PlayerBobbin {
     const cy = this.y + this.height / 2;
     const glow = 0.75 + Math.sin(this.pulseTime * 4) * 0.25;
 
-    // Subtle ember aura
-    ctx.fillStyle = `rgba(255, 140, 56, ${0.18 * glow})`;
+    // Bright ember aura for high visibility
+    ctx.fillStyle = `rgba(255, 167, 38, ${0.28 * glow})`;
     ctx.beginPath();
-    ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 26, 0, Math.PI * 2);
     ctx.fill();
 
     // Wound ember thread core
-    ctx.fillStyle = COLORS.emberGlow;
-    ctx.fillRect(this.x + 5, this.y + 6, this.width - 10, this.height - 12);
+    ctx.fillStyle = "#ff9800";
+    ctx.fillRect(this.x + 4, this.y + 6, this.width - 8, this.height - 12);
+
+    // Bright inner highlight
+    ctx.fillStyle = "#ffe082";
+    ctx.fillRect(this.x + 8, this.y + 8, 6, this.height - 16);
 
     // Thread wrap lines
-    ctx.strokeStyle = COLORS.emberCore;
+    ctx.strokeStyle = "#fff3e0";
     ctx.lineWidth = 1.5;
     for (let wy = this.y + 10; wy <= this.y + this.height - 10; wy += 5) {
       ctx.beginPath();
-      ctx.moveTo(this.x + 5, wy);
-      ctx.lineTo(this.x + this.width - 5, wy);
+      ctx.moveTo(this.x + 4, wy);
+      ctx.lineTo(this.x + this.width - 4, wy);
       ctx.stroke();
     }
 
     // Top & bottom metallic bobbin flanges
-    ctx.fillStyle = COLORS.ironLight;
+    ctx.fillStyle = "#b0bec5";
     ctx.fillRect(this.x, this.y, this.width, 6);
     ctx.fillRect(this.x, this.y + this.height - 6, this.width, 6);
 
-    ctx.strokeStyle = COLORS.bgDark;
+    ctx.strokeStyle = "#120e0c";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(this.x, this.y, this.width, 6);
     ctx.strokeRect(this.x, this.y + this.height - 6, this.width, 6);

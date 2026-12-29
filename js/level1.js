@@ -46,8 +46,8 @@ export class CinderHearthLevel {
       alpha: 0.35 + (i % 5) * 0.12,
     }));
 
-    // Player bobbin resting on the starting floor (y = 504 - 36 = 468)
-    this.player = new PlayerBobbin(64, CANVAS_HEIGHT - 36 - 36);
+    // Player bobbin positioned cleanly on the starting left platform (y = 380 - 36 = 344)
+    this.player = new PlayerBobbin(90, 380 - 36);
 
     // Spool objects positioned cleanly on top of platforms & conveyor belts
     this.spools = [

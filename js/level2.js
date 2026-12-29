@@ -50,8 +50,8 @@ export class MoltenFoundryLevel {
       alpha: 0.35 + (i % 5) * 0.12,
     }));
 
-    // Player bobbin starting on left floor
-    this.player = new PlayerBobbin(56, CANVAS_HEIGHT - 36 - 36);
+    // Player bobbin positioned cleanly on the starting left platform (y = 400 - 36 = 364)
+    this.player = new PlayerBobbin(80, 400 - 36);
 
     // 7 Spools (2 pre-connected anchors + 5 to wind)
     this.spools = [
