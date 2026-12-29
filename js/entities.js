@@ -284,3 +284,53 @@ export class ThreadRenderer {
     }
   }
 }
+
+export class CharcoalDraft {
+  constructor(x, y, w, h, speed, minX, maxX) {
+    this.x = x;
+    this.y = y;
+    this.w = w;
+    this.h = h;
+    this.speed = speed;
+    this.dir = 1;
+    this.minX = minX;
+    this.maxX = maxX;
+    this.time = 0;
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.x += this.speed * this.dir * dt;
+    if (this.x <= this.minX) {
+      this.x = this.minX;
+      this.dir = 1;
+    } else if (this.x + this.w >= this.maxX) {
+      this.x = this.maxX - this.w;
+      this.dir = -1;
+    }
+  }
+
+  render(ctx) {
+    const pulse = 0.55 + Math.sin(this.time * 5) * 0.25;
+
+    // Visible danger zone fill
+    ctx.fillStyle = `rgba(180, 40, 25, ${0.24 * pulse})`;
+    ctx.fillRect(this.x, this.y, this.w, this.h);
+
+    // Hazard dashed border
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = `rgba(255, 110, 64, ${0.8 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(this.x, this.y, this.w, this.h);
+    ctx.restore();
+
+    // Swirling charcoal streaks
+    ctx.fillStyle = "rgba(40, 32, 30, 0.7)";
+    for (let i = 0; i < 3; i++) {
+      const sx = this.x + ((this.time * 60 * this.dir + i * 28) % (this.w - 16) + (this.w - 16)) % (this.w - 16) + 4;
+      const sy = this.y + 8 + i * ((this.h - 16) / 3);
+      ctx.fillRect(sx, sy, 12, 4);
+    }
+  }
+}

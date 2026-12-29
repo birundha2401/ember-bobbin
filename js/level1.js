@@ -1,5 +1,5 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, COLORS } from "./constants.js";
-import { PlayerBobbin, Spool, ThreadRenderer } from "./entities.js";
+import { PlayerBobbin, Spool, ThreadRenderer, CharcoalDraft } from "./entities.js";
 
 export class CinderHearthLevel {
   constructor() {
@@ -58,6 +58,9 @@ export class CinderHearthLevel {
     ];
 
     this.threadRenderer = new ThreadRenderer();
+    this.drafts = [
+      new CharcoalDraft(240, 248, 96, 48, 85, 210, 740),
+    ];
     this.tension = 0; // 0..1 (0-0.55 Safe, 0.55-0.85 Warning, 0.85-1.0 Danger)
     this.snapTimer = 0;
     this.conveyorActivations = 0;
@@ -81,6 +84,15 @@ export class CinderHearthLevel {
 
     const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];
     this.player.update(dt, input, solids, this.conveyors);
+
+    for (const draft of this.drafts) {
+      draft.update(dt);
+      if (this.player.intersects(draft)) {
+        // Push player in the draft's direction and raise tension
+        this.player.vx += draft.dir * 420 * dt;
+        this.tension = Math.min(1, this.tension + 0.35 * dt);
+      }
+    }
 
     // Detect conveyor activation (stepping onto a belt)
     let currentBelt = -1;
@@ -204,6 +216,9 @@ export class CinderHearthLevel {
     this.drawPlatforms(ctx);
     this.drawConveyors(ctx);
     this.drawBoundaries(ctx);
+    for (const draft of this.drafts) {
+      draft.render(ctx);
+    }
     this.threadRenderer.render(ctx, this.player, this.spools);
     for (const spool of this.spools) {
       spool.render(ctx);

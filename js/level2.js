@@ -1,5 +1,5 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, COLORS } from "./constants.js";
-import { PlayerBobbin, Spool, ThreadRenderer } from "./entities.js";
+import { PlayerBobbin, Spool, ThreadRenderer, CharcoalDraft } from "./entities.js";
 
 export class MoltenFoundryLevel {
   constructor() {
@@ -64,6 +64,10 @@ export class MoltenFoundryLevel {
     ];
 
     this.threadRenderer = new ThreadRenderer();
+    this.drafts = [
+      new CharcoalDraft(250, 290, 100, 44, 95, 200, 760),
+      new CharcoalDraft(360, 120, 90, 42, 110, 160, 780),
+    ];
     this.tension = 0;
     this.snapTimer = 0;
     this.conveyorActivations = 0;
@@ -87,6 +91,14 @@ export class MoltenFoundryLevel {
 
     const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];
     this.player.update(dt, input, solids, this.conveyors);
+
+    for (const draft of this.drafts) {
+      draft.update(dt);
+      if (this.player.intersects(draft)) {
+        this.player.vx += draft.dir * 420 * dt;
+        this.tension = Math.min(1, this.tension + 0.35 * dt);
+      }
+    }
 
     // Detect conveyor activation (stepping onto a belt)
     let currentBelt = -1;
@@ -207,6 +219,9 @@ export class MoltenFoundryLevel {
     this.drawPlatforms(ctx);
     this.drawConveyors(ctx);
     this.drawBoundaries(ctx);
+    for (const draft of this.drafts) {
+      draft.render(ctx);
+    }
     this.threadRenderer.render(ctx, this.player, this.spools);
     for (const spool of this.spools) {
       spool.render(ctx);
