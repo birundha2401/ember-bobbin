@@ -137,6 +137,7 @@ body {
   backdrop-filter: blur(4px);
 }
 
+.hidden,
 .overlay.hidden {
   display: none;
 }
