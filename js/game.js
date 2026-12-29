@@ -19,8 +19,9 @@ export class Game {
       left: false,
       right: false,
       jump: false,
+      windHeld: false,
+      unwindHeld: false,
     };
-    this.interactPressed = false;
 
     this.bindKeyboard();
     this.render();
@@ -33,9 +34,8 @@ export class Game {
       if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
         this.keys.jump = true;
       }
-      if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) {
-        this.interactPressed = true;
-      }
+      if (e.code === "KeyE" || e.code === "Enter") this.keys.windHeld = true;
+      if (e.code === "KeyQ" || e.code === "Backspace") this.keys.unwindHeld = true;
     });
 
     window.addEventListener("keyup", (e) => {
@@ -44,6 +44,8 @@ export class Game {
       if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
         this.keys.jump = false;
       }
+      if (e.code === "KeyE" || e.code === "Enter") this.keys.windHeld = false;
+      if (e.code === "KeyQ" || e.code === "Backspace") this.keys.unwindHeld = false;
     });
   }
 
@@ -103,11 +105,10 @@ export class Game {
     const dt = Math.min((timestamp - this.lastTimestamp) / 1000, 0.05);
     this.lastTimestamp = timestamp;
 
-    this.level.update(dt, {
-      ...this.keys,
-      interactPressed: this.interactPressed,
-    });
-    this.interactPressed = false;
+    this.level.update(dt, this.keys);
+    if (this.onProgress) {
+      this.onProgress(this.level.getWoundCount(), this.level.getTotalSpools());
+    }
     this.render();
 
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));

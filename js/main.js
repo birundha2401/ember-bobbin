@@ -4,6 +4,7 @@ import { Game } from "./game.js";
 document.addEventListener("DOMContentLoaded", () => {
   const canvas = document.getElementById("game-canvas");
   const hudLevel = document.getElementById("hud-level");
+  const hudSpools = document.getElementById("hud-spools");
   const hudState = document.getElementById("hud-state");
 
   const homeScreen = document.getElementById("home-screen");
@@ -32,8 +33,14 @@ document.addEventListener("DOMContentLoaded", () => {
     hudPauseBtn.textContent = state === GAME_STATES.PAUSED ? "Resume" : "Pause";
   }
 
+  function syncProgress(wound, total) {
+    hudSpools.textContent = `Spools: ${wound} / ${total}`;
+  }
+
   const game = new Game(canvas, syncUI);
+  game.onProgress = syncProgress;
   syncUI(GAME_STATES.HOME);
+  syncProgress(game.level.getWoundCount(), game.level.getTotalSpools());
 
   playBtn.addEventListener("click", () => game.start());
   controlsBtn.addEventListener("click", () => game.showControls());

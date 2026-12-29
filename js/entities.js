@@ -135,8 +135,23 @@ export class Spool {
     this.y = y;
     this.width = 24;
     this.height = 28;
+    this.windProgress = connected ? 1 : 0;
     this.connected = connected;
     this.selected = false;
+  }
+
+  wind(amount) {
+    this.windProgress = Math.min(1, this.windProgress + amount);
+    this.connected = this.windProgress > 0;
+  }
+
+  unwind(amount) {
+    this.windProgress = Math.max(0, this.windProgress - amount);
+    this.connected = this.windProgress > 0;
+  }
+
+  isFullyWound() {
+    return this.windProgress >= 1;
   }
 
   getThreadAnchor() {
@@ -147,30 +162,32 @@ export class Spool {
   }
 
   render(ctx) {
-    const coreColor = this.connected ? COLORS.emberCore : "#6d5f56";
-    const flangeColor = this.connected ? COLORS.rivet : COLORS.ironMid;
+    const cx = this.x + this.width / 2;
+    const cy = this.y + this.height / 2;
 
-    // Selection highlight ring & prompt
+    // Selection highlight ring
     if (this.selected) {
-      const cx = this.x + this.width / 2;
-      const cy = this.y + this.height / 2;
       ctx.strokeStyle = COLORS.emberCore;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(cx, cy, 22, 0, Math.PI * 2);
       ctx.stroke();
-
-      ctx.fillStyle = COLORS.emberCore;
-      ctx.font = "700 12px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("[E]", cx, this.y - 10);
     }
 
-    // Spool core
-    ctx.fillStyle = coreColor;
+    // Spool core background (unwound)
+    ctx.fillStyle = "#4d433d";
     ctx.fillRect(this.x + 4, this.y + 5, this.width - 8, this.height - 10);
 
+    // Wound ember thread fill (grows bottom-to-top with windProgress)
+    if (this.windProgress > 0) {
+      const innerH = this.height - 10;
+      const fillH = innerH * this.windProgress;
+      ctx.fillStyle = this.isFullyWound() ? COLORS.emberCore : COLORS.emberGlow;
+      ctx.fillRect(this.x + 4, this.y + 5 + (innerH - fillH), this.width - 8, fillH);
+    }
+
     // Top & bottom flanges
+    const flangeColor = this.isFullyWound() ? COLORS.rivet : COLORS.ironMid;
     ctx.fillStyle = flangeColor;
     ctx.fillRect(this.x, this.y, this.width, 5);
     ctx.fillRect(this.x, this.y + this.height - 5, this.width, 5);
@@ -179,6 +196,31 @@ export class Spool {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(this.x, this.y, this.width, 5);
     ctx.strokeRect(this.x, this.y + this.height - 5, this.width, 5);
+
+    // Winding progress bar & prompt when selected or partially wound
+    if (this.selected || (this.windProgress > 0 && this.windProgress < 1)) {
+      const barW = 36;
+      const barH = 5;
+      const barX = cx - barW / 2;
+      const barY = this.y - 12;
+
+      ctx.fillStyle = COLORS.bgDark;
+      ctx.fillRect(barX, barY, barW, barH);
+
+      ctx.fillStyle = COLORS.emberCore;
+      ctx.fillRect(barX, barY, barW * this.windProgress, barH);
+
+      ctx.strokeStyle = COLORS.ironLight;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      if (this.selected) {
+        ctx.fillStyle = COLORS.emberCore;
+        ctx.font = "700 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("[E] Wind  [Q] Unwind", cx, barY - 6);
+      }
+    }
   }
 }
 

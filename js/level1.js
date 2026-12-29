@@ -82,8 +82,11 @@ export class CinderHearthLevel {
 
     if (nearest) {
       nearest.selected = true;
-      if (input.interactPressed) {
-        nearest.connected = !nearest.connected;
+      const windRate = 0.85; // Full wind in ~1.2s
+      if (input.windHeld) {
+        nearest.wind(windRate * dt);
+      } else if (input.unwindHeld) {
+        nearest.unwind(windRate * dt);
       }
     }
 
@@ -94,6 +97,14 @@ export class CinderHearthLevel {
         spark.y = CANVAS_HEIGHT - 45;
       }
     }
+  }
+
+  getWoundCount() {
+    return this.spools.filter((s) => s.isFullyWound()).length;
+  }
+
+  getTotalSpools() {
+    return this.spools.length;
   }
 
   render(ctx) {
