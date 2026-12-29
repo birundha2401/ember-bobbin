@@ -21,6 +21,8 @@
           </div>
         </div>
         <span id="hud-spools" class="hud-status">Spools: 2 / 5</span>
+        <span id="hud-score" class="hud-status">Score: 0</span>
+        <span id="hud-timer" class="hud-status">Time: 01:30</span>
         <span class="hud-status">State: <strong id="hud-state">HOME</strong></span>
         <button id="hud-pause-btn" class="btn-secondary" type="button" disabled>Pause</button>
       </div>
@@ -61,10 +63,37 @@
       <section id="pause-screen" class="overlay hidden">
         <div class="forge-card">
           <h2>Paused</h2>
+          <p id="pause-stats" class="forge-subtitle">Score: 0 | Time: 01:30</p>
           <div class="forge-actions">
             <button id="resume-btn" class="btn-primary" type="button">Resume</button>
             <button id="restart-btn" class="btn-secondary" type="button">Restart</button>
             <button id="pause-home-btn" class="btn-secondary" type="button">Home</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Complete Screen -->
+      <section id="complete-screen" class="overlay hidden">
+        <div class="forge-card">
+          <p class="forge-kicker">LEVEL 1 COMPLETE</p>
+          <h2>Cinder Hearth Cleared!</h2>
+          <p id="complete-stats" class="forge-subtitle">Score: 0 | Time: 00:00</p>
+          <div class="forge-actions">
+            <button id="complete-restart-btn" class="btn-primary" type="button">Play Again</button>
+            <button id="complete-home-btn" class="btn-secondary" type="button">Home</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Screen -->
+      <section id="gameover-screen" class="overlay hidden">
+        <div class="forge-card">
+          <p class="forge-kicker">TIME EXPIRED</p>
+          <h2>Game Over</h2>
+          <p id="gameover-stats" class="forge-subtitle">Score: 0 | Time: 00:00</p>
+          <div class="forge-actions">
+            <button id="gameover-restart-btn" class="btn-primary" type="button">Try Again</button>
+            <button id="gameover-home-btn" class="btn-secondary" type="button">Home</button>
           </div>
         </div>
       </section>

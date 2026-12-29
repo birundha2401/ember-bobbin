@@ -6,6 +6,8 @@ export const GAME_STATES = {
   PLAYING: "PLAYING",
   PAUSED: "PAUSED",
   CONTROLS: "CONTROLS",
+  COMPLETED: "COMPLETED",
+  GAME_OVER: "GAME_OVER",
 };
 
 export const COLORS = {

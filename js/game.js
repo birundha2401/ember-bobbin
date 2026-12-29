@@ -110,9 +110,20 @@ export class Game {
       this.onProgress(
         this.level.getWoundCount(),
         this.level.getTotalSpools(),
-        this.level.tension
+        this.level.tension,
+        this.level.score,
+        this.level.timeRemaining
       );
     }
+
+    if (this.level.completed) {
+      this.stopLoop();
+      this.setState(GAME_STATES.COMPLETED);
+    } else if (this.level.gameOver) {
+      this.stopLoop();
+      this.setState(GAME_STATES.GAME_OVER);
+    }
+
     this.render();
 
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));

@@ -60,10 +60,21 @@ export class CinderHearthLevel {
     this.threadRenderer = new ThreadRenderer();
     this.tension = 0; // 0..1 (0-0.55 Safe, 0.55-0.85 Warning, 0.85-1.0 Danger)
     this.snapTimer = 0;
+    this.score = 0;
+    this.timeRemaining = 90; // 90s countdown for Level 1
+    this.completed = false;
+    this.gameOver = false;
   }
 
   update(dt, input) {
+    if (this.completed || this.gameOver) return;
+
     this.time += dt;
+    this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+    if (this.timeRemaining <= 0) {
+      this.gameOver = true;
+      return;
+    }
 
     const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];
     this.player.update(dt, input, solids, this.conveyors);
@@ -103,21 +114,34 @@ export class CinderHearthLevel {
         nearest.wind(baseWindRate * accuracyMultiplier * dt);
         this.tension = Math.min(1, this.tension + 0.55 * dt);
 
+        if (nearest.isFullyWound() && !nearest.scored) {
+          nearest.scored = true;
+          const safeBonus = this.tension <= 0.55 ? 50 : 0;
+          this.score += 100 + safeBonus;
+        }
+
         if (this.tension >= 1) {
           // Break the thread on maximum tension
           nearest.windProgress = 0;
           nearest.connected = false;
+          nearest.scored = false;
           this.tension = 0;
           this.snapTimer = 1.4;
         }
       } else if (input.unwindHeld && nearest.windProgress > 0) {
         nearest.unwind(baseWindRate * dt);
+        if (!nearest.isFullyWound()) nearest.scored = false;
         this.tension = Math.max(0, this.tension - 0.65 * dt);
       }
     }
 
     if (!isWinding) {
       this.tension = Math.max(0, this.tension - 0.45 * dt);
+    }
+
+    if (this.getWoundCount() === this.getTotalSpools()) {
+      this.score += 250 + Math.ceil(this.timeRemaining) * 5;
+      this.completed = true;
     }
 
     for (const spark of this.sparks) {
