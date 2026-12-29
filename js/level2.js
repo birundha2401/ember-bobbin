@@ -163,6 +163,7 @@ export class MoltenFoundryLevel {
 
       if (input.windHeld && !nearest.isFullyWound()) {
         isWinding = true;
+        nearest.channel = input.activeChannel || 1;
         nearest.wind(baseWindRate * accuracyMultiplier * dt);
         this.tension = Math.min(1, this.tension + 0.58 * dt);
 

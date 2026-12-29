@@ -130,13 +130,14 @@ export class PlayerBobbin {
 }
 
 export class Spool {
-  constructor(x, y, connected = false) {
+  constructor(x, y, connected = false, channel = 1) {
     this.x = x;
     this.y = y;
     this.width = 24;
     this.height = 28;
     this.windProgress = connected ? 1 : 0;
     this.connected = connected;
+    this.channel = channel; // 1 = Ember, 2 = Arc
     this.selected = false;
   }
 
@@ -196,11 +197,13 @@ export class Spool {
     ctx.fillStyle = "#4d433d";
     ctx.fillRect(this.x + 4, this.y + 5, this.width - 8, this.height - 10);
 
-    // Wound ember thread fill (grows bottom-to-top with windProgress)
+    // Wound thread fill (colored by active channel)
     if (this.windProgress > 0) {
       const innerH = this.height - 10;
       const fillH = innerH * this.windProgress;
-      ctx.fillStyle = this.isFullyWound() ? COLORS.emberCore : COLORS.emberGlow;
+      const chColor = this.channel === 2 ? "#4fc3f7" : COLORS.emberCore;
+      const chDim = this.channel === 2 ? "#0288d1" : COLORS.emberGlow;
+      ctx.fillStyle = this.isFullyWound() ? chColor : chDim;
       ctx.fillRect(this.x + 4, this.y + 5 + (innerH - fillH), this.width - 8, fillH);
     }
 
@@ -244,29 +247,34 @@ export class Spool {
 
 export class ThreadRenderer {
   render(ctx, player, spools) {
-    const connectedSpools = spools.filter((s) => s.connected);
-    if (connectedSpools.length === 0) return;
-
-    const points = [
-      ...connectedSpools.map((s) => s.getThreadAnchor()),
-      player.getThreadAnchor(),
+    const channels = [
+      { id: 1, glow: "rgba(232, 83, 30, 0.35)", core: COLORS.emberCore },
+      { id: 2, glow: "rgba(79, 195, 247, 0.35)", core: "#4fc3f7" },
     ];
 
-    // Outer glow pass
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    ctx.strokeStyle = "rgba(232, 83, 30, 0.35)";
-    ctx.lineWidth = 7;
-    this.tracePath(ctx, points);
-    ctx.stroke();
+    for (const ch of channels) {
+      const connectedSpools = spools.filter((s) => s.connected && s.channel === ch.id);
+      if (connectedSpools.length === 0) continue;
 
-    // Crisp inner ember thread
-    ctx.strokeStyle = COLORS.emberCore;
-    ctx.lineWidth = 2.5;
-    this.tracePath(ctx, points);
-    ctx.stroke();
+      const points = [
+        ...connectedSpools.map((s) => s.getThreadAnchor()),
+        player.getThreadAnchor(),
+      ];
+
+      ctx.strokeStyle = ch.glow;
+      ctx.lineWidth = 7;
+      this.tracePath(ctx, points);
+      ctx.stroke();
+
+      ctx.strokeStyle = ch.core;
+      ctx.lineWidth = 2.5;
+      this.tracePath(ctx, points);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

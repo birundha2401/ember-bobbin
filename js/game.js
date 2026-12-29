@@ -25,6 +25,7 @@ export class Game {
       jump: false,
       windHeld: false,
       unwindHeld: false,
+      activeChannel: 1,
     };
 
     this.bindKeyboard();
@@ -40,6 +41,12 @@ export class Game {
       }
       if (e.code === "KeyE" || e.code === "Enter") this.keys.windHeld = true;
       if (e.code === "KeyQ" || e.code === "Backspace") this.keys.unwindHeld = true;
+      if (e.code === "Digit1") this.keys.activeChannel = 1;
+      if (e.code === "Digit2") this.keys.activeChannel = 2;
+      if (e.code === "Tab") {
+        e.preventDefault();
+        this.keys.activeChannel = this.keys.activeChannel === 1 ? 2 : 1;
+      }
     });
 
     window.addEventListener("keyup", (e) => {
@@ -128,7 +135,8 @@ export class Game {
         this.level.getTotalSpools(),
         this.level.tension,
         this.level.score,
-        this.level.timeRemaining
+        this.level.timeRemaining,
+        this.keys.activeChannel
       );
     }
 
