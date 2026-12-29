@@ -4,6 +4,7 @@ import { Game } from "./game.js";
 document.addEventListener("DOMContentLoaded", () => {
   const canvas = document.getElementById("game-canvas");
   const hudLevel = document.getElementById("hud-level");
+  const hudThread = document.getElementById("hud-thread");
   const hudChannel = document.getElementById("hud-channel");
   const hudScore = document.getElementById("hud-score");
   const hudTimer = document.getElementById("hud-timer");
@@ -65,10 +66,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function syncProgress(wound, total, tension = 0, score = 0, timeRemaining = 90, channel = 1) {
+  function syncProgress(wound, total, tension = 0, score = 0, timeRemaining = 90, channel = 1, threadRatio = 1) {
     hudSpools.textContent = `Spools: ${wound} / ${total}`;
     hudScore.textContent = `Score: ${score}`;
     hudTimer.textContent = `Time: ${formatTime(timeRemaining)}`;
+    hudThread.textContent = `Thread: ${Math.round(threadRatio * 100)}%`;
     hudChannel.textContent = channel === 2 ? "Path: 2 (Arc)" : "Path: 1 (Ember)";
     const remainingPct = Math.max(0, Math.min(100, (1 - tension) * 100));
     tensionFill.style.width = `${remainingPct}%`;

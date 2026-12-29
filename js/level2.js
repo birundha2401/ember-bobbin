@@ -70,6 +70,8 @@ export class MoltenFoundryLevel {
     ];
     this.tension = 0;
     this.snapTimer = 0;
+    this.maxThread = 550;
+    this.threadRemaining = 550;
     this.conveyorActivations = 0;
     this.activeConveyorIndex = -1;
     this.reversalTimer = 0;
@@ -174,11 +176,13 @@ export class MoltenFoundryLevel {
       const baseWindRate = 0.72;
       const accuracyMultiplier = this.tension > 0.85 ? 1.2 : this.tension > 0.55 ? 1.1 : 1.0;
 
-      if (input.windHeld && !nearest.isFullyWound()) {
+      if (input.windHeld && !nearest.isFullyWound() && this.threadRemaining > 0) {
         isWinding = true;
         nearest.channel = input.activeChannel || 1;
         nearest.wind(baseWindRate * accuracyMultiplier * dt);
-        this.tension = Math.min(1, this.tension + 0.58 * dt);
+        this.threadRemaining = Math.max(0, this.threadRemaining - 45 * dt);
+        const loadFactor = 1 + this.getWoundCount() * 0.08;
+        this.tension = Math.min(1, this.tension + 0.58 * loadFactor * dt);
 
         if (nearest.isFullyWound() && !nearest.scored) {
           nearest.scored = true;
@@ -195,6 +199,7 @@ export class MoltenFoundryLevel {
         }
       } else if (input.unwindHeld && nearest.windProgress > 0) {
         nearest.unwind(baseWindRate * dt);
+        this.threadRemaining = Math.min(this.maxThread, this.threadRemaining + 38 * dt);
         if (!nearest.isFullyWound()) nearest.scored = false;
         this.tension = Math.max(0, this.tension - 0.65 * dt);
       }

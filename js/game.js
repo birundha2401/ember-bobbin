@@ -136,7 +136,8 @@ export class Game {
         this.level.tension,
         this.level.score,
         this.level.timeRemaining,
-        this.keys.activeChannel
+        this.keys.activeChannel,
+        this.level.threadRemaining / this.level.maxThread
       );
     }
 
