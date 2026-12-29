@@ -9,8 +9,8 @@ export class PlayerBobbin {
     this.vx = 0;
     this.vy = 0;
     this.speed = 260;
-    this.jumpForce = -520;
-    this.gravity = 1280;
+    this.jumpForce = -620;
+    this.gravity = 1100;
     this.onGround = false;
     this.pulseTime = 0;
     this.maxHealth = 3;
