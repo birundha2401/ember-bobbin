@@ -103,9 +103,15 @@ export class CinderHearthLevel {
     for (const draft of this.drafts) {
       draft.update(dt);
       if (this.player.intersects(draft)) {
-        // Push player in the draft's direction and raise tension
         this.player.vx += draft.dir * 420 * dt;
         this.tension = Math.min(1, this.tension + 0.35 * dt);
+        if (this.player.takeDamage(1)) {
+          this.snapTimer = 1.0;
+          if (this.player.health <= 0) {
+            this.gameOver = true;
+            return;
+          }
+        }
       }
     }
 

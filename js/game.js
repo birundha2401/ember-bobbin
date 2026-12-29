@@ -137,7 +137,9 @@ export class Game {
         this.level.score,
         this.level.timeRemaining,
         this.keys.activeChannel,
-        this.level.threadRemaining / this.level.maxThread
+        this.level.threadRemaining / this.level.maxThread,
+        this.level.player.health,
+        this.level.player.maxHealth
       );
     }
 

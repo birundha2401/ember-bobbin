@@ -13,10 +13,23 @@ export class PlayerBobbin {
     this.gravity = 1280;
     this.onGround = false;
     this.pulseTime = 0;
+    this.maxHealth = 3;
+    this.health = 3;
+    this.invulnTimer = 0;
+  }
+
+  takeDamage(amount = 1) {
+    if (this.invulnTimer > 0) return false;
+    this.health = Math.max(0, this.health - amount);
+    this.invulnTimer = 1.2;
+    return true;
   }
 
   update(dt, input, solids, conveyors) {
     this.pulseTime += dt;
+    if (this.invulnTimer > 0) {
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    }
 
     // Smooth horizontal movement
     let moveDir = 0;
@@ -93,6 +106,11 @@ export class PlayerBobbin {
   }
 
   render(ctx) {
+    if (this.invulnTimer > 0 && Math.floor(this.invulnTimer * 12) % 2 === 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+    }
+
     const cx = this.x + this.width / 2;
     const cy = this.y + this.height / 2;
     const glow = 0.75 + Math.sin(this.pulseTime * 4) * 0.25;
@@ -126,6 +144,10 @@ export class PlayerBobbin {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(this.x, this.y, this.width, 6);
     ctx.strokeRect(this.x, this.y + this.height - 6, this.width, 6);
+
+    if (this.invulnTimer > 0 && Math.floor(this.invulnTimer * 12) % 2 === 0) {
+      ctx.restore();
+    }
   }
 }
 
@@ -181,6 +203,11 @@ export class Spool {
   }
 
   render(ctx) {
+    if (this.invulnTimer > 0 && Math.floor(this.invulnTimer * 12) % 2 === 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+    }
+
     const cx = this.x + this.width / 2;
     const cy = this.y + this.height / 2;
 
