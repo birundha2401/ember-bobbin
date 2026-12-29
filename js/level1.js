@@ -60,6 +60,9 @@ export class CinderHearthLevel {
     this.threadRenderer = new ThreadRenderer();
     this.tension = 0; // 0..1 (0-0.55 Safe, 0.55-0.85 Warning, 0.85-1.0 Danger)
     this.snapTimer = 0;
+    this.conveyorActivations = 0;
+    this.activeConveyorIndex = -1;
+    this.reversalTimer = 0;
     this.score = 0;
     this.timeRemaining = 90; // 90s countdown for Level 1
     this.completed = false;
@@ -78,6 +81,39 @@ export class CinderHearthLevel {
 
     const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];
     this.player.update(dt, input, solids, this.conveyors);
+
+    // Detect conveyor activation (stepping onto a belt)
+    let currentBelt = -1;
+    if (this.player.onGround) {
+      for (let i = 0; i < this.conveyors.length; i++) {
+        const c = this.conveyors[i];
+        const onBelt =
+          this.player.x + this.player.width > c.x &&
+          this.player.x < c.x + c.w &&
+          Math.abs(this.player.y + this.player.height - c.y) <= 2;
+        if (onBelt) {
+          currentBelt = i;
+          break;
+        }
+      }
+    }
+
+    if (currentBelt !== -1 && currentBelt !== this.activeConveyorIndex) {
+      this.conveyorActivations += 1;
+      if (this.conveyorActivations % 3 === 0) {
+        for (let i = 0; i < this.conveyors.length; i++) {
+          if (i !== currentBelt) {
+            this.conveyors[i].dir *= -1;
+          }
+        }
+        this.reversalTimer = 1.4;
+      }
+    }
+    this.activeConveyorIndex = currentBelt;
+
+    if (this.reversalTimer > 0) {
+      this.reversalTimer = Math.max(0, this.reversalTimer - dt);
+    }
 
     for (const spool of this.spools) {
       spool.update(dt, this.conveyors);
@@ -179,6 +215,11 @@ export class CinderHearthLevel {
       ctx.font = "800 18px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("THREAD SNAPPED!", CANVAS_WIDTH / 2, 54);
+    } else if (this.reversalTimer > 0) {
+      ctx.fillStyle = COLORS.hazardYellow;
+      ctx.font = "800 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("CONVEYORS REVERSED!", CANVAS_WIDTH / 2, 54);
     }
   }
 
