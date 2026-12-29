@@ -1,0 +1,226 @@
+import { COLORS } from "./constants.js";
+
+export class PlayerBobbin {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.width = 28;
+    this.height = 36;
+    this.vx = 0;
+    this.vy = 0;
+    this.speed = 260;
+    this.jumpForce = -520;
+    this.gravity = 1280;
+    this.onGround = false;
+    this.pulseTime = 0;
+  }
+
+  update(dt, input, solids, conveyors) {
+    this.pulseTime += dt;
+
+    // Smooth horizontal movement
+    let moveDir = 0;
+    if (input.left) moveDir -= 1;
+    if (input.right) moveDir += 1;
+
+    const targetVx = moveDir * this.speed;
+    const accel = this.onGround ? 18 : 10;
+    this.vx += (targetVx - this.vx) * Math.min(1, accel * dt);
+
+    // Jump
+    if (input.jump && this.onGround) {
+      this.vy = this.jumpForce;
+      this.onGround = false;
+    }
+
+    // Gravity
+    this.vy += this.gravity * dt;
+
+    // Horizontal move & collision
+    this.x += this.vx * dt;
+    for (const s of solids) {
+      if (this.intersects(s)) {
+        if (this.vx > 0) this.x = s.x - this.width;
+        else if (this.vx < 0) this.x = s.x + s.w;
+        this.vx = 0;
+      }
+    }
+
+    // Vertical move & collision
+    this.y += this.vy * dt;
+    this.onGround = false;
+    for (const s of solids) {
+      if (this.intersects(s)) {
+        if (this.vy > 0) {
+          this.y = s.y - this.height;
+          this.vy = 0;
+          this.onGround = true;
+        } else if (this.vy < 0) {
+          this.y = s.y + s.h;
+          this.vy = 0;
+        }
+      }
+    }
+
+    // Conveyor belt push when standing on top
+    if (this.onGround && conveyors) {
+      for (const c of conveyors) {
+        const onBelt =
+          this.x + this.width > c.x &&
+          this.x < c.x + c.w &&
+          Math.abs(this.y + this.height - c.y) <= 2;
+        if (onBelt) {
+          this.x += c.speed * c.dir * dt;
+        }
+      }
+    }
+  }
+
+  intersects(rect) {
+    return (
+      this.x < rect.x + rect.w &&
+      this.x + this.width > rect.x &&
+      this.y < rect.y + rect.h &&
+      this.y + this.height > rect.y
+    );
+  }
+
+  getThreadAnchor() {
+    return {
+      x: this.x + this.width / 2,
+      y: this.y + this.height / 2,
+    };
+  }
+
+  render(ctx) {
+    const cx = this.x + this.width / 2;
+    const cy = this.y + this.height / 2;
+    const glow = 0.75 + Math.sin(this.pulseTime * 4) * 0.25;
+
+    // Subtle ember aura
+    ctx.fillStyle = `rgba(255, 140, 56, ${0.18 * glow})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wound ember thread core
+    ctx.fillStyle = COLORS.emberGlow;
+    ctx.fillRect(this.x + 5, this.y + 6, this.width - 10, this.height - 12);
+
+    // Thread wrap lines
+    ctx.strokeStyle = COLORS.emberCore;
+    ctx.lineWidth = 1.5;
+    for (let wy = this.y + 10; wy <= this.y + this.height - 10; wy += 5) {
+      ctx.beginPath();
+      ctx.moveTo(this.x + 5, wy);
+      ctx.lineTo(this.x + this.width - 5, wy);
+      ctx.stroke();
+    }
+
+    // Top & bottom metallic bobbin flanges
+    ctx.fillStyle = COLORS.ironLight;
+    ctx.fillRect(this.x, this.y, this.width, 6);
+    ctx.fillRect(this.x, this.y + this.height - 6, this.width, 6);
+
+    ctx.strokeStyle = COLORS.bgDark;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(this.x, this.y, this.width, 6);
+    ctx.strokeRect(this.x, this.y + this.height - 6, this.width, 6);
+  }
+}
+
+export class Spool {
+  constructor(x, y, connected = false) {
+    this.x = x;
+    this.y = y;
+    this.width = 24;
+    this.height = 28;
+    this.connected = connected;
+    this.selected = false;
+  }
+
+  getThreadAnchor() {
+    return {
+      x: this.x + this.width / 2,
+      y: this.y + this.height / 2,
+    };
+  }
+
+  render(ctx) {
+    const coreColor = this.connected ? COLORS.emberCore : "#6d5f56";
+    const flangeColor = this.connected ? COLORS.rivet : COLORS.ironMid;
+
+    // Selection highlight ring & prompt
+    if (this.selected) {
+      const cx = this.x + this.width / 2;
+      const cy = this.y + this.height / 2;
+      ctx.strokeStyle = COLORS.emberCore;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.emberCore;
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("[E]", cx, this.y - 10);
+    }
+
+    // Spool core
+    ctx.fillStyle = coreColor;
+    ctx.fillRect(this.x + 4, this.y + 5, this.width - 8, this.height - 10);
+
+    // Top & bottom flanges
+    ctx.fillStyle = flangeColor;
+    ctx.fillRect(this.x, this.y, this.width, 5);
+    ctx.fillRect(this.x, this.y + this.height - 5, this.width, 5);
+
+    ctx.strokeStyle = COLORS.bgDark;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(this.x, this.y, this.width, 5);
+    ctx.strokeRect(this.x, this.y + this.height - 5, this.width, 5);
+  }
+}
+
+export class ThreadRenderer {
+  render(ctx, player, spools) {
+    const connectedSpools = spools.filter((s) => s.connected);
+    if (connectedSpools.length === 0) return;
+
+    const points = [
+      ...connectedSpools.map((s) => s.getThreadAnchor()),
+      player.getThreadAnchor(),
+    ];
+
+    // Outer glow pass
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.strokeStyle = "rgba(232, 83, 30, 0.35)";
+    ctx.lineWidth = 7;
+    this.tracePath(ctx, points);
+    ctx.stroke();
+
+    // Crisp inner ember thread
+    ctx.strokeStyle = COLORS.emberCore;
+    ctx.lineWidth = 2.5;
+    this.tracePath(ctx, points);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  tracePath(ctx, points) {
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const curr = points[i];
+      const midX = (prev.x + curr.x) / 2;
+      const midY = (prev.y + curr.y) / 2 + 14; // Slight natural sag
+      ctx.quadraticCurveTo(midX, midY, curr.x, curr.y);
+    }
+  }
+}

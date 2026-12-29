@@ -15,7 +15,36 @@ export class Game {
     this.rafId = null;
     this.lastTimestamp = 0;
 
+    this.keys = {
+      left: false,
+      right: false,
+      jump: false,
+    };
+    this.interactPressed = false;
+
+    this.bindKeyboard();
     this.render();
+  }
+
+  bindKeyboard() {
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") this.keys.left = true;
+      if (e.code === "ArrowRight" || e.code === "KeyD") this.keys.right = true;
+      if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+        this.keys.jump = true;
+      }
+      if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) {
+        this.interactPressed = true;
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") this.keys.left = false;
+      if (e.code === "ArrowRight" || e.code === "KeyD") this.keys.right = false;
+      if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+        this.keys.jump = false;
+      }
+    });
   }
 
   setState(nextState) {
@@ -74,7 +103,11 @@ export class Game {
     const dt = Math.min((timestamp - this.lastTimestamp) / 1000, 0.05);
     this.lastTimestamp = timestamp;
 
-    this.level.update(dt);
+    this.level.update(dt, {
+      ...this.keys,
+      interactPressed: this.interactPressed,
+    });
+    this.interactPressed = false;
     this.render();
 
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));

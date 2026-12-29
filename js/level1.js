@@ -1,4 +1,5 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, COLORS } from "./constants.js";
+import { PlayerBobbin, Spool, ThreadRenderer } from "./entities.js";
 
 export class CinderHearthLevel {
   constructor() {
@@ -43,10 +44,48 @@ export class CinderHearthLevel {
       size: 1.5 + (i % 3) * 0.8,
       alpha: 0.35 + (i % 5) * 0.12,
     }));
+
+    // Player bobbin resting on the starting floor (y = 504 - 36 = 468)
+    this.player = new PlayerBobbin(64, CANVAS_HEIGHT - 36 - 36);
+
+    // Spool objects positioned cleanly on top of platforms
+    this.spools = [
+      new Spool(148, 380 - 28, true),
+      new Spool(468, 310 - 28, true),
+      new Spool(788, 380 - 28, false),
+      new Spool(663, 210 - 28, false),
+    ];
+
+    this.threadRenderer = new ThreadRenderer();
   }
 
-  update(dt) {
+  update(dt, input) {
     this.time += dt;
+
+    const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];
+    this.player.update(dt, input, solids, this.conveyors);
+
+    // Find nearest spool within interaction range
+    const pAnchor = this.player.getThreadAnchor();
+    let nearest = null;
+    let nearestDist = 56;
+
+    for (const spool of this.spools) {
+      spool.selected = false;
+      const sAnchor = spool.getThreadAnchor();
+      const dist = Math.hypot(pAnchor.x - sAnchor.x, pAnchor.y - sAnchor.y);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearest = spool;
+      }
+    }
+
+    if (nearest) {
+      nearest.selected = true;
+      if (input.interactPressed) {
+        nearest.connected = !nearest.connected;
+      }
+    }
 
     for (const spark of this.sparks) {
       spark.y -= spark.speedY * dt;
@@ -64,6 +103,11 @@ export class CinderHearthLevel {
     this.drawPlatforms(ctx);
     this.drawConveyors(ctx);
     this.drawBoundaries(ctx);
+    this.threadRenderer.render(ctx, this.player, this.spools);
+    for (const spool of this.spools) {
+      spool.render(ctx);
+    }
+    this.player.render(ctx);
   }
 
   drawBackground(ctx) {
