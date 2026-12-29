@@ -61,7 +61,8 @@ document.addEventListener("DOMContentLoaded", () => {
     hudPauseBtn.textContent = state === GAME_STATES.PAUSED ? "Resume" : "Pause";
 
     if (state === GAME_STATES.PAUSED || state === GAME_STATES.COMPLETED || state === GAME_STATES.GAME_OVER) {
-      const summary = `Score: ${game.level.score}  |  Time: ${formatTime(game.level.timeRemaining)}`;
+      const displayTime = state === GAME_STATES.GAME_OVER ? "00:00" : formatTime(game.level.timeRemaining);
+      const summary = `Score: ${game.level.score}  |  Time: ${displayTime}`;
       pauseStats.textContent = summary;
       completeStats.textContent = summary;
       gameOverStats.textContent = summary;

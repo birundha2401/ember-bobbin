@@ -38,10 +38,17 @@ export class Game {
       if (e.code === "ArrowLeft" || e.code === "KeyA") this.keys.left = true;
       if (e.code === "ArrowRight" || e.code === "KeyD") this.keys.right = true;
       if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+        if (this.state === GAME_STATES.PLAYING) e.preventDefault();
         this.keys.jump = true;
       }
-      if (e.code === "KeyE" || e.code === "Enter") this.keys.windHeld = true;
-      if (e.code === "KeyQ" || e.code === "Backspace") this.keys.unwindHeld = true;
+      if (e.code === "KeyE" || e.code === "Enter") {
+        if (this.state === GAME_STATES.PLAYING) e.preventDefault();
+        this.keys.windHeld = true;
+      }
+      if (e.code === "KeyQ" || e.code === "Backspace") {
+        if (this.state === GAME_STATES.PLAYING) e.preventDefault();
+        this.keys.unwindHeld = true;
+      }
       if (e.code === "Digit1") this.keys.activeChannel = 1;
       if (e.code === "Digit2") this.keys.activeChannel = 2;
       if (e.code === "Tab") {
