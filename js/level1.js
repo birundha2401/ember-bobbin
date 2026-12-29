@@ -1,5 +1,6 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, COLORS } from "./constants.js";
 import { PlayerBobbin, Spool, ThreadRenderer, CharcoalDraft } from "./entities.js";
+import { sfx } from "./audio.js";
 
 export class CinderHearthLevel {
   constructor() {
@@ -106,6 +107,7 @@ export class CinderHearthLevel {
         this.player.vx += draft.dir * 420 * dt;
         this.tension = Math.min(1, this.tension + 0.35 * dt);
         if (this.player.takeDamage(1)) {
+          sfx.playDamage();
           this.snapTimer = 1.0;
           if (this.player.health <= 0) {
             this.gameOver = true;
@@ -188,12 +190,14 @@ export class CinderHearthLevel {
 
         if (nearest.isFullyWound() && !nearest.scored) {
           nearest.scored = true;
+          sfx.playSpoolComplete();
           const safeBonus = this.tension <= 0.55 ? 50 : 0;
           this.score += 100 + safeBonus;
         }
 
         if (this.tension >= 1) {
           // Break the thread on maximum tension (thread is lost)
+          sfx.playSnap();
           nearest.windProgress = 0;
           nearest.connected = false;
           nearest.scored = false;

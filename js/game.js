@@ -1,6 +1,7 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, GAME_STATES } from "./constants.js";
 import { CinderHearthLevel } from "./level1.js";
 import { MoltenFoundryLevel } from "./level2.js";
+import { sfx } from "./audio.js";
 
 const LEVELS = [CinderHearthLevel, MoltenFoundryLevel];
 
@@ -144,9 +145,11 @@ export class Game {
     }
 
     if (this.level.completed) {
+      sfx.playVictory();
       this.stopLoop();
       this.setState(GAME_STATES.COMPLETED);
     } else if (this.level.gameOver) {
+      sfx.playGameOver();
       this.stopLoop();
       this.setState(GAME_STATES.GAME_OVER);
     }
