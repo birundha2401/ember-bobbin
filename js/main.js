@@ -122,7 +122,9 @@ document.addEventListener("DOMContentLoaded", () => {
   resumeBtn.addEventListener("click", () => game.resume());
   restartBtn.addEventListener("click", () => game.start());
   pauseHomeBtn.addEventListener("click", () => game.goHome());
-  completeRestartBtn.addEventListener("click", () => game.start());
+  completeRestartBtn.addEventListener("click", () => {
+    game.start(game.hasNextLevel() ? game.levelIndex : 0);
+  });
   nextLevelBtn.addEventListener("click", () => game.nextLevel());
   completeHomeBtn.addEventListener("click", () => game.goHome());
   gameoverRestartBtn.addEventListener("click", () => game.start());
