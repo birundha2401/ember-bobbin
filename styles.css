@@ -1,12 +1,12 @@
 :root {
-  --bg-color: #161412;
-  --surface-color: #211d1a;
-  --stage-bg: #0e0c0b;
-  --text-color: #f3ede6;
-  --muted-text: #a69b90;
-  --accent-color: #d9643a;
-  --accent-hover: #bf522b;
-  --border-color: #362f2a;
+  --bg-color: #100d0b;
+  --surface-color: #1d1714;
+  --stage-bg: #120e0c;
+  --text-color: #f4ece4;
+  --muted-text: #a8998c;
+  --ember-core: #ff8c38;
+  --ember-dark: #c94a1c;
+  --border-color: #3a2e28;
 }
 
 *,
@@ -19,7 +19,7 @@
 
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--bg-color);
+  background: radial-gradient(circle at top, #241813 0%, var(--bg-color) 70%);
   color: var(--text-color);
   min-height: 100vh;
   display: flex;
@@ -32,10 +32,10 @@ body {
   width: 100%;
   max-width: 980px;
   background-color: var(--surface-color);
-  border: 1px solid var(--border-color);
+  border: 2px solid var(--border-color);
   border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
 }
 
 .game-hud {
@@ -44,28 +44,35 @@ body {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.75rem 1.25rem;
-  border-bottom: 1px solid var(--border-color);
+  background-color: #17120f;
+  border-bottom: 2px solid var(--border-color);
+}
+
+.hud-left,
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
 }
 
 .hud-brand {
-  font-weight: 700;
-  font-size: 1.1rem;
-  letter-spacing: 0.02em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--ember-core);
+}
+
+.hud-level {
+  font-size: 0.9rem;
+  color: var(--muted-text);
 }
 
 .hud-status {
+  font-size: 0.85rem;
   color: var(--muted-text);
-  font-size: 0.9rem;
 }
 
-.hud-status span {
+.hud-status strong {
   color: var(--text-color);
-  font-weight: 600;
-}
-
-.hud-controls {
-  display: flex;
-  gap: 0.5rem;
 }
 
 .game-stage {
@@ -87,64 +94,98 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(14, 12, 11, 0.78);
-  backdrop-filter: blur(3px);
+  background: rgba(16, 13, 11, 0.82);
+  backdrop-filter: blur(4px);
 }
 
 .overlay.hidden {
   display: none;
 }
 
-.overlay-card {
-  text-align: center;
-  padding: 2rem 2.5rem;
-  background-color: var(--surface-color);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
+.forge-home {
+  background: radial-gradient(circle at 50% 60%, rgba(232, 83, 30, 0.22), rgba(16, 13, 11, 0.9));
 }
 
-.overlay-card h1 {
-  font-size: 2rem;
+.forge-card {
+  text-align: center;
+  padding: 2.25rem 2.75rem;
+  background: linear-gradient(180deg, #241d19 0%, #171210 100%);
+  border: 2px solid #4d3c33;
+  border-radius: 10px;
+  box-shadow: 0 0 30px rgba(232, 83, 30, 0.18);
+  max-width: 460px;
+  width: 90%;
+}
+
+.forge-kicker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--ember-core);
   margin-bottom: 0.5rem;
 }
 
-.overlay-card p {
+.forge-title {
+  font-size: 2.4rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  margin-bottom: 0.75rem;
+  text-shadow: 0 2px 12px rgba(255, 140, 56, 0.35);
+}
+
+.forge-subtitle {
   color: var(--muted-text);
-  margin-bottom: 1.5rem;
+  font-size: 0.95rem;
+  margin-bottom: 1.75rem;
+}
+
+.forge-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.controls-list {
+  list-style: none;
+  margin: 1.25rem 0 1.75rem;
+  color: var(--muted-text);
+  line-height: 1.8;
 }
 
 .btn-primary,
 .btn-secondary {
   border: none;
   border-radius: 6px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.2s ease, opacity 0.2s ease;
+  transition: transform 0.1s ease, background-color 0.2s ease, opacity 0.2s ease;
 }
 
 .btn-primary {
-  background-color: var(--accent-color);
+  background: linear-gradient(180deg, var(--ember-core) 0%, var(--ember-dark) 100%);
   color: #ffffff;
-  padding: 0.75rem 1.75rem;
+  padding: 0.75rem 2rem;
   font-size: 1rem;
 }
 
 .btn-primary:hover {
-  background-color: var(--accent-hover);
+  filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 
 .btn-secondary {
-  background-color: var(--border-color);
+  background-color: #362c27;
   color: var(--text-color);
-  padding: 0.45rem 0.9rem;
-  font-size: 0.85rem;
+  padding: 0.55rem 1.1rem;
+  font-size: 0.88rem;
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: #4a413b;
+  background-color: #4a3c35;
 }
 
 .btn-secondary:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }

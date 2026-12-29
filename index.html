@@ -3,35 +3,64 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ember Bobbin</title>
+  <title>Ember Bobbin — Industrial Forge</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="game-shell">
     <header class="game-hud">
-      <div class="hud-brand">Ember Bobbin</div>
-      <div class="hud-status">
-        State: <span id="game-state">Idle</span>
+      <div class="hud-left">
+        <span class="hud-brand">EMBER BOBBIN</span>
+        <span id="hud-level" class="hud-level">Forge</span>
       </div>
-      <div class="hud-controls">
-        <button id="pause-btn" class="btn-secondary" type="button" disabled>Pause</button>
-        <button id="reset-btn" class="btn-secondary" type="button" disabled>Reset</button>
+      <div class="hud-right">
+        <span class="hud-status">State: <strong id="hud-state">HOME</strong></span>
+        <button id="hud-pause-btn" class="btn-secondary" type="button" disabled>Pause</button>
       </div>
     </header>
 
     <main class="game-stage">
-      <canvas id="game-canvas" width="960" height="540" aria-label="Ember Bobbin game canvas"></canvas>
+      <canvas id="game-canvas" aria-label="Ember Bobbin game canvas"></canvas>
 
-      <div id="start-overlay" class="overlay">
-        <div class="overlay-card">
-          <h1>Ember Bobbin</h1>
-          <p>Press Start to initialize the game loop.</p>
-          <button id="start-btn" class="btn-primary" type="button">Start Game</button>
+      <!-- Industrial Forge Home Screen -->
+      <section id="home-screen" class="overlay forge-home">
+        <div class="forge-card">
+          <p class="forge-kicker">INDUSTRIAL FORGE EDITION</p>
+          <h1 class="forge-title">EMBER BOBBIN</h1>
+          <p class="forge-subtitle">Navigate the Cinder Hearth. Mind the furnaces and moving belts.</p>
+          <div class="forge-actions">
+            <button id="play-btn" class="btn-primary" type="button">Play</button>
+            <button id="controls-btn" class="btn-secondary" type="button">Controls</button>
+          </div>
         </div>
-      </div>
+      </section>
+
+      <!-- Controls Screen -->
+      <section id="controls-screen" class="overlay hidden">
+        <div class="forge-card">
+          <h2>Controls</h2>
+          <ul class="controls-list">
+            <li><strong>Esc</strong> — Pause / Resume</li>
+            <li><strong>Play</strong> — Launch Level 1: Cinder Hearth</li>
+          </ul>
+          <button id="back-home-btn" class="btn-primary" type="button">Back to Home</button>
+        </div>
+      </section>
+
+      <!-- Pause Screen -->
+      <section id="pause-screen" class="overlay hidden">
+        <div class="forge-card">
+          <h2>Paused</h2>
+          <div class="forge-actions">
+            <button id="resume-btn" class="btn-primary" type="button">Resume</button>
+            <button id="restart-btn" class="btn-secondary" type="button">Restart</button>
+            <button id="pause-home-btn" class="btn-secondary" type="button">Home</button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
-  <script src="app.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,201 @@
+import { CANVAS_WIDTH, CANVAS_HEIGHT, COLORS } from "./constants.js";
+
+export class CinderHearthLevel {
+  constructor() {
+    this.name = "Level 1: Cinder Hearth";
+    this.time = 0;
+
+    // Playable area boundaries (walls, ceiling, floor)
+    this.boundaries = [
+      { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, type: "ceiling" },
+      { x: 0, y: CANVAS_HEIGHT - 36, w: CANVAS_WIDTH, h: 36, type: "floor" },
+      { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, type: "wall" },
+      { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, type: "wall" },
+    ];
+
+    // Background glowing furnaces
+    this.furnaces = [
+      { x: 90, y: 310, w: 120, h: 194, phase: 0 },
+      { x: 420, y: 290, w: 130, h: 214, phase: 1.7 },
+      { x: 750, y: 310, w: 120, h: 194, phase: 3.1 },
+    ];
+
+    // Industrial steel platforms
+    this.platforms = [
+      { x: 70, y: 380, w: 180, h: 18 },
+      { x: 370, y: 310, w: 220, h: 18 },
+      { x: 710, y: 380, w: 180, h: 18 },
+      { x: 200, y: 210, w: 170, h: 18 },
+      { x: 590, y: 210, w: 170, h: 18 },
+    ];
+
+    // Animated conveyor belts
+    this.conveyors = [
+      { x: 110, y: 484, w: 250, h: 20, speed: 45, dir: 1 },
+      { x: 600, y: 484, w: 250, h: 20, speed: 45, dir: -1 },
+    ];
+
+    // Ambient rising sparks
+    this.sparks = Array.from({ length: 24 }, (_, i) => ({
+      x: 40 + ((i * 41) % (CANVAS_WIDTH - 80)),
+      y: 80 + ((i * 53) % (CANVAS_HEIGHT - 120)),
+      speedY: 18 + (i % 4) * 8,
+      size: 1.5 + (i % 3) * 0.8,
+      alpha: 0.35 + (i % 5) * 0.12,
+    }));
+  }
+
+  update(dt) {
+    this.time += dt;
+
+    for (const spark of this.sparks) {
+      spark.y -= spark.speedY * dt;
+      spark.x += Math.sin(this.time * 2 + spark.y * 0.05) * 10 * dt;
+      if (spark.y < 30) {
+        spark.y = CANVAS_HEIGHT - 45;
+      }
+    }
+  }
+
+  render(ctx) {
+    this.drawBackground(ctx);
+    this.drawFurnaces(ctx);
+    this.drawSparks(ctx);
+    this.drawPlatforms(ctx);
+    this.drawConveyors(ctx);
+    this.drawBoundaries(ctx);
+  }
+
+  drawBackground(ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+    grad.addColorStop(0, "#14100e");
+    grad.addColorStop(0.65, "#1f1612");
+    grad.addColorStop(1, "#2b1912");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Subtle background vertical girders
+    ctx.fillStyle = "rgba(36, 30, 27, 0.55)";
+    for (let x = 140; x < CANVAS_WIDTH; x += 220) {
+      ctx.fillRect(x, 24, 18, CANVAS_HEIGHT - 60);
+    }
+  }
+
+  drawFurnaces(ctx) {
+    for (const f of this.furnaces) {
+      const pulse = 0.78 + Math.sin(this.time * 3.2 + f.phase) * 0.22;
+
+      // Furnace outer brick/iron housing
+      ctx.fillStyle = COLORS.ironDark;
+      ctx.fillRect(f.x, f.y, f.w, f.h);
+      ctx.strokeStyle = COLORS.ironLight;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(f.x, f.y, f.w, f.h);
+
+      // Chimney vent
+      ctx.fillStyle = COLORS.ironMid;
+      ctx.fillRect(f.x + f.w * 0.3, f.y - 28, f.w * 0.4, 28);
+
+      // Glowing firebox arch
+      const fireboxX = f.x + 18;
+      const fireboxY = f.y + f.h - 92;
+      const fireboxW = f.w - 36;
+      const fireboxH = 74;
+
+      const glowGrad = ctx.createRadialGradient(
+        fireboxX + fireboxW / 2,
+        fireboxY + fireboxH * 0.65,
+        8,
+        fireboxX + fireboxW / 2,
+        fireboxY + fireboxH * 0.5,
+        fireboxW * 0.85
+      );
+      glowGrad.addColorStop(0, `rgba(255, 185, 80, ${pulse})`);
+      glowGrad.addColorStop(0.5, `rgba(232, 83, 30, ${0.85 * pulse})`);
+      glowGrad.addColorStop(1, "rgba(122, 28, 8, 0.2)");
+
+      ctx.fillStyle = glowGrad;
+      ctx.fillRect(fireboxX, fireboxY, fireboxW, fireboxH);
+
+      // Iron grate bars over firebox
+      ctx.fillStyle = COLORS.bgDark;
+      for (let gx = fireboxX + 12; gx < fireboxX + fireboxW; gx += 16) {
+        ctx.fillRect(gx, fireboxY, 4, fireboxH);
+      }
+    }
+  }
+
+  drawSparks(ctx) {
+    for (const s of this.sparks) {
+      ctx.fillStyle = `rgba(255, 155, 61, ${s.alpha})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  drawPlatforms(ctx) {
+    for (const p of this.platforms) {
+      // Main steel beam
+      ctx.fillStyle = COLORS.ironMid;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+
+      // Top highlight lip
+      ctx.fillStyle = COLORS.ironLight;
+      ctx.fillRect(p.x, p.y, p.w, 4);
+
+      // Bottom shadow
+      ctx.fillStyle = COLORS.bgDark;
+      ctx.fillRect(p.x, p.y + p.h - 3, p.w, 3);
+
+      // Rivets
+      ctx.fillStyle = COLORS.rivet;
+      for (let rx = p.x + 12; rx < p.x + p.w - 8; rx += 24) {
+        ctx.beginPath();
+        ctx.arc(rx, p.y + p.h / 2 + 1, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  drawConveyors(ctx) {
+    for (const c of this.conveyors) {
+      // Belt body
+      ctx.fillStyle = COLORS.conveyorBelt;
+      ctx.fillRect(c.x, c.y, c.w, c.h);
+
+      ctx.strokeStyle = COLORS.ironLight;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+      // Animated treads
+      const spacing = 20;
+      const offset = ((this.time * c.speed * c.dir) % spacing + spacing) % spacing;
+
+      ctx.fillStyle = COLORS.conveyorTread;
+      for (let tx = c.x + offset; tx < c.x + c.w - 4; tx += spacing) {
+        ctx.fillRect(tx, c.y + 3, 6, c.h - 6);
+      }
+
+      // End rollers
+      ctx.fillStyle = COLORS.rivet;
+      ctx.beginPath();
+      ctx.arc(c.x + 10, c.y + c.h / 2, 6, 0, Math.PI * 2);
+      ctx.arc(c.x + c.w - 10, c.y + c.h / 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  drawBoundaries(ctx) {
+    for (const b of this.boundaries) {
+      ctx.fillStyle = COLORS.ironDark;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+
+      // Hazard trim on floor
+      if (b.type === "floor") {
+        ctx.fillStyle = COLORS.ironLight;
+        ctx.fillRect(b.x, b.y, b.w, 4);
+      }
+    }
+  }
+}
