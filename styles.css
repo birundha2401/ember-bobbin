@@ -1,12 +1,12 @@
 :root {
-  --bg-color: #faf8f5;
-  --surface-color: #ffffff;
-  --text-color: #2b2623;
-  --muted-text: #6b625b;
-  --accent-color: #c85a32;
-  --accent-hover: #a94724;
-  --border-color: #e6dfd7;
-  --max-width: 960px;
+  --bg-color: #161412;
+  --surface-color: #211d1a;
+  --stage-bg: #0e0c0b;
+  --text-color: #f3ede6;
+  --muted-text: #a69b90;
+  --accent-color: #d9643a;
+  --accent-hover: #bf522b;
+  --border-color: #362f2a;
 }
 
 *,
@@ -21,111 +21,130 @@ body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--bg-color);
   color: var(--text-color);
-  line-height: 1.6;
   min-height: 100vh;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
 }
 
-.site-header {
+.game-shell {
+  width: 100%;
+  max-width: 980px;
   background-color: var(--surface-color);
-  border-bottom: 1px solid var(--border-color);
-  padding: 1rem 1.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
-.nav-container {
-  max-width: var(--max-width);
-  margin: 0 auto;
+.game-hud {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border-color);
 }
 
-.brand {
-  font-size: 1.25rem;
+.hud-brand {
   font-weight: 700;
-  color: var(--text-color);
-  text-decoration: none;
+  font-size: 1.1rem;
+  letter-spacing: 0.02em;
 }
 
-.nav-links {
-  list-style: none;
-  display: flex;
-  gap: 1.5rem;
-}
-
-.nav-links a {
+.hud-status {
   color: var(--muted-text);
-  text-decoration: none;
-  font-weight: 500;
-  transition: color 0.2s ease;
+  font-size: 0.9rem;
 }
 
-.nav-links a:hover {
-  color: var(--accent-color);
+.hud-status span {
+  color: var(--text-color);
+  font-weight: 600;
 }
 
-.main-content {
-  flex: 1;
-  max-width: var(--max-width);
+.hud-controls {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.game-stage {
+  position: relative;
   width: 100%;
-  margin: 0 auto;
-  padding: 2rem 1.5rem;
+  aspect-ratio: 16 / 9;
+  background-color: var(--stage-bg);
 }
 
-.hero {
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(14, 12, 11, 0.78);
+  backdrop-filter: blur(3px);
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay-card {
   text-align: center;
-  padding: 3rem 1rem;
+  padding: 2rem 2.5rem;
   background-color: var(--surface-color);
   border: 1px solid var(--border-color);
   border-radius: 8px;
-  margin-bottom: 2.5rem;
 }
 
-.hero h1 {
-  font-size: 2.25rem;
-  margin-bottom: 0.75rem;
+.overlay-card h1 {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
 }
 
-.hero p {
+.overlay-card p {
   color: var(--muted-text);
   margin-bottom: 1.5rem;
+}
+
+.btn-primary,
+.btn-secondary {
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
 }
 
 .btn-primary {
   background-color: var(--accent-color);
   color: #ffffff;
-  border: none;
-  border-radius: 6px;
-  padding: 0.75rem 1.5rem;
+  padding: 0.75rem 1.75rem;
   font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
 }
 
 .btn-primary:hover {
   background-color: var(--accent-hover);
 }
 
-.section {
-  padding: 1.5rem 0;
-  border-bottom: 1px solid var(--border-color);
+.btn-secondary {
+  background-color: var(--border-color);
+  color: var(--text-color);
+  padding: 0.45rem 0.9rem;
+  font-size: 0.85rem;
 }
 
-.section:last-child {
-  border-bottom: none;
+.btn-secondary:hover:not(:disabled) {
+  background-color: #4a413b;
 }
 
-.section h2 {
-  font-size: 1.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.site-footer {
-  text-align: center;
-  padding: 1.5rem;
-  color: var(--muted-text);
-  border-top: 1px solid var(--border-color);
-  font-size: 0.9rem;
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

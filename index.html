@@ -7,43 +7,30 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <nav class="nav-container">
-      <a href="#" class="brand">Ember Bobbin</a>
-      <ul class="nav-links">
-        <li><a href="#about">About</a></li>
-        <li><a href="#projects">Projects</a></li>
-        <li><a href="#contact">Contact</a></li>
-      </ul>
-    </nav>
-  </header>
+  <div class="game-shell">
+    <header class="game-hud">
+      <div class="hud-brand">Ember Bobbin</div>
+      <div class="hud-status">
+        State: <span id="game-state">Idle</span>
+      </div>
+      <div class="hud-controls">
+        <button id="pause-btn" class="btn-secondary" type="button" disabled>Pause</button>
+        <button id="reset-btn" class="btn-secondary" type="button" disabled>Reset</button>
+      </div>
+    </header>
 
-  <main class="main-content">
-    <section class="hero">
-      <h1>Welcome to Ember Bobbin</h1>
-      <p>A clean starting point for your web project.</p>
-      <button id="action-btn" class="btn-primary" type="button">Get Started</button>
-    </section>
+    <main class="game-stage">
+      <canvas id="game-canvas" width="960" height="540" aria-label="Ember Bobbin game canvas"></canvas>
 
-    <section id="about" class="section">
-      <h2>About</h2>
-      <p>Add your project overview or story here.</p>
-    </section>
-
-    <section id="projects" class="section">
-      <h2>Projects</h2>
-      <p>Showcase your work, collections, or features here.</p>
-    </section>
-
-    <section id="contact" class="section">
-      <h2>Contact</h2>
-      <p>Include contact details or a form here.</p>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <p>&copy; <span id="year"></span> Ember Bobbin. All rights reserved.</p>
-  </footer>
+      <div id="start-overlay" class="overlay">
+        <div class="overlay-card">
+          <h1>Ember Bobbin</h1>
+          <p>Press Start to initialize the game loop.</p>
+          <button id="start-btn" class="btn-primary" type="button">Start Game</button>
+        </div>
+      </div>
+    </main>
+  </div>
 
   <script src="app.js"></script>
 </body>
