@@ -33,11 +33,11 @@ export class MoltenFoundryLevel {
       { x: 650, y: 225, w: 170, h: 18 },
     ];
 
-    // Three conveyor belt routes
+    // Three conveyor belt routes with speed variations & timed reversals
     this.conveyors = [
-      { x: 120, y: 484, w: 230, h: 20, speed: 55, dir: 1 },
-      { x: 375, y: 265, w: 210, h: 18, speed: 50, dir: -1 },
-      { x: 610, y: 484, w: 230, h: 20, speed: 55, dir: -1 },
+      { x: 120, y: 484, w: 230, h: 20, baseSpeed: 55, speedRange: 25, speed: 55, dir: 1, autoReverseInterval: 9, reverseTimer: 0 },
+      { x: 375, y: 265, w: 210, h: 18, baseSpeed: 50, speedRange: 25, speed: 50, dir: -1, autoReverseInterval: 7, reverseTimer: 0 },
+      { x: 610, y: 484, w: 230, h: 20, baseSpeed: 55, speedRange: 25, speed: 55, dir: -1, autoReverseInterval: 9, reverseTimer: 0 },
     ];
 
     // Ambient rising sparks
@@ -87,6 +87,19 @@ export class MoltenFoundryLevel {
     if (this.timeRemaining <= 0) {
       this.gameOver = true;
       return;
+    }
+
+    for (let i = 0; i < this.conveyors.length; i++) {
+      const c = this.conveyors[i];
+      c.speed = c.baseSpeed + Math.sin(this.time * 1.6 + i) * c.speedRange;
+      if (c.autoReverseInterval > 0) {
+        c.reverseTimer += dt;
+        if (c.reverseTimer >= c.autoReverseInterval) {
+          c.reverseTimer = 0;
+          c.dir *= -1;
+          this.reversalTimer = 1.2;
+        }
+      }
     }
 
     const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];

@@ -30,10 +30,10 @@ export class CinderHearthLevel {
       { x: 590, y: 210, w: 170, h: 18 },
     ];
 
-    // Animated conveyor belts
+    // Animated conveyor belts with speed variations
     this.conveyors = [
-      { x: 110, y: 484, w: 250, h: 20, speed: 45, dir: 1 },
-      { x: 600, y: 484, w: 250, h: 20, speed: 45, dir: -1 },
+      { x: 110, y: 484, w: 250, h: 20, baseSpeed: 45, speedRange: 20, speed: 45, dir: 1, autoReverseInterval: 0, reverseTimer: 0 },
+      { x: 600, y: 484, w: 250, h: 20, baseSpeed: 45, speedRange: 20, speed: 45, dir: -1, autoReverseInterval: 10, reverseTimer: 0 },
     ];
 
     // Ambient rising sparks
@@ -80,6 +80,19 @@ export class CinderHearthLevel {
     if (this.timeRemaining <= 0) {
       this.gameOver = true;
       return;
+    }
+
+    for (let i = 0; i < this.conveyors.length; i++) {
+      const c = this.conveyors[i];
+      c.speed = c.baseSpeed + Math.sin(this.time * 1.4 + i) * c.speedRange;
+      if (c.autoReverseInterval > 0) {
+        c.reverseTimer += dt;
+        if (c.reverseTimer >= c.autoReverseInterval) {
+          c.reverseTimer = 0;
+          c.dir *= -1;
+          this.reversalTimer = 1.2;
+        }
+      }
     }
 
     const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];
