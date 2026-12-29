@@ -48,12 +48,13 @@ export class CinderHearthLevel {
     // Player bobbin resting on the starting floor (y = 504 - 36 = 468)
     this.player = new PlayerBobbin(64, CANVAS_HEIGHT - 36 - 36);
 
-    // Spool objects positioned cleanly on top of platforms
+    // Spool objects positioned cleanly on top of platforms & conveyor belts
     this.spools = [
       new Spool(148, 380 - 28, true),
       new Spool(468, 310 - 28, true),
       new Spool(788, 380 - 28, false),
       new Spool(663, 210 - 28, false),
+      new Spool(700, 484 - 28, false), // Rides the right conveyor belt
     ];
 
     this.threadRenderer = new ThreadRenderer();
@@ -64,6 +65,10 @@ export class CinderHearthLevel {
 
     const solids = [...this.boundaries, ...this.platforms, ...this.conveyors];
     this.player.update(dt, input, solids, this.conveyors);
+
+    for (const spool of this.spools) {
+      spool.update(dt, this.conveyors);
+    }
 
     // Find nearest spool within interaction range
     const pAnchor = this.player.getThreadAnchor();
@@ -238,6 +243,13 @@ export class CinderHearthLevel {
       ctx.arc(c.x + 10, c.y + c.h / 2, 6, 0, Math.PI * 2);
       ctx.arc(c.x + c.w - 10, c.y + c.h / 2, 6, 0, Math.PI * 2);
       ctx.fill();
+
+      // Directional indicator
+      ctx.fillStyle = COLORS.hazardYellow;
+      ctx.font = "700 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(c.dir > 0 ? ">>>" : "<<<", c.x + c.w / 2, c.y + c.h / 2 + 1);
     }
   }
 

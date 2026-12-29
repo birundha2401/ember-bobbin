@@ -140,6 +140,24 @@ export class Spool {
     this.selected = false;
   }
 
+  update(dt, conveyors) {
+    if (!conveyors) return;
+    for (const c of conveyors) {
+      const onBelt =
+        this.x + this.width > c.x &&
+        this.x < c.x + c.w &&
+        Math.abs(this.y + this.height - c.y) <= 2;
+      if (onBelt) {
+        this.x += c.speed * c.dir * dt;
+        // Keep spool within the conveyor belt's ends
+        if (this.x < c.x + 6) this.x = c.x + 6;
+        if (this.x + this.width > c.x + c.w - 6) {
+          this.x = c.x + c.w - 6 - this.width;
+        }
+      }
+    }
+  }
+
   wind(amount) {
     this.windProgress = Math.min(1, this.windProgress + amount);
     this.connected = this.windProgress > 0;
