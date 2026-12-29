@@ -20,6 +20,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const gameOverScreen = document.getElementById("gameover-screen");
 
   const pauseStats = document.getElementById("pause-stats");
+  const completeKicker = document.getElementById("complete-kicker");
+  const completeTitle = document.getElementById("complete-title");
   const completeStats = document.getElementById("complete-stats");
   const gameOverStats = document.getElementById("gameover-stats");
 
@@ -63,7 +65,12 @@ document.addEventListener("DOMContentLoaded", () => {
       pauseStats.textContent = summary;
       completeStats.textContent = summary;
       gameOverStats.textContent = summary;
-      nextLevelBtn.classList.toggle("hidden", !game.hasNextLevel());
+      const hasNext = game.hasNextLevel();
+      nextLevelBtn.classList.toggle("hidden", !hasNext);
+      if (state === GAME_STATES.COMPLETED) {
+        completeKicker.textContent = hasNext ? "LEVEL COMPLETE" : "GRAND VICTORY!";
+        completeTitle.textContent = hasNext ? "Forge Cleared!" : "Master of the Ember Forge!";
+      }
     }
   }
 
