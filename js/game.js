@@ -107,7 +107,11 @@ export class Game {
 
     this.level.update(dt, this.keys);
     if (this.onProgress) {
-      this.onProgress(this.level.getWoundCount(), this.level.getTotalSpools());
+      this.onProgress(
+        this.level.getWoundCount(),
+        this.level.getTotalSpools(),
+        this.level.tension
+      );
     }
     this.render();
 

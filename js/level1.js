@@ -58,6 +58,8 @@ export class CinderHearthLevel {
     ];
 
     this.threadRenderer = new ThreadRenderer();
+    this.tension = 0; // 0..1 (0-0.55 Safe, 0.55-0.85 Warning, 0.85-1.0 Danger)
+    this.snapTimer = 0;
   }
 
   update(dt, input) {
@@ -85,14 +87,37 @@ export class CinderHearthLevel {
       }
     }
 
+    if (this.snapTimer > 0) {
+      this.snapTimer = Math.max(0, this.snapTimer - dt);
+    }
+
+    let isWinding = false;
     if (nearest) {
       nearest.selected = true;
-      const windRate = 0.85; // Full wind in ~1.2s
-      if (input.windHeld) {
-        nearest.wind(windRate * dt);
-      } else if (input.unwindHeld) {
-        nearest.unwind(windRate * dt);
+      const baseWindRate = 0.75;
+      // Winding accuracy: slightly faster in warning/danger, but risks snapping
+      const accuracyMultiplier = this.tension > 0.85 ? 1.2 : this.tension > 0.55 ? 1.1 : 1.0;
+
+      if (input.windHeld && !nearest.isFullyWound()) {
+        isWinding = true;
+        nearest.wind(baseWindRate * accuracyMultiplier * dt);
+        this.tension = Math.min(1, this.tension + 0.55 * dt);
+
+        if (this.tension >= 1) {
+          // Break the thread on maximum tension
+          nearest.windProgress = 0;
+          nearest.connected = false;
+          this.tension = 0;
+          this.snapTimer = 1.4;
+        }
+      } else if (input.unwindHeld && nearest.windProgress > 0) {
+        nearest.unwind(baseWindRate * dt);
+        this.tension = Math.max(0, this.tension - 0.65 * dt);
       }
+    }
+
+    if (!isWinding) {
+      this.tension = Math.max(0, this.tension - 0.45 * dt);
     }
 
     for (const spark of this.sparks) {
@@ -124,6 +149,13 @@ export class CinderHearthLevel {
       spool.render(ctx);
     }
     this.player.render(ctx);
+
+    if (this.snapTimer > 0) {
+      ctx.fillStyle = "rgba(201, 54, 43, 0.92)";
+      ctx.font = "800 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("THREAD SNAPPED!", CANVAS_WIDTH / 2, 54);
+    }
   }
 
   drawBackground(ctx) {

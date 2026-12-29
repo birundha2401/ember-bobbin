@@ -14,7 +14,13 @@
         <span id="hud-level" class="hud-level">Forge</span>
       </div>
       <div class="hud-right">
-        <span id="hud-spools" class="hud-status">Spools: 2 / 4</span>
+        <div class="tension-wrap" aria-label="Thread Tension Meter">
+          <span class="tension-label">Tension</span>
+          <div class="tension-track">
+            <div id="tension-fill" class="tension-fill"></div>
+          </div>
+        </div>
+        <span id="hud-spools" class="hud-status">Spools: 2 / 5</span>
         <span class="hud-status">State: <strong id="hud-state">HOME</strong></span>
         <button id="hud-pause-btn" class="btn-secondary" type="button" disabled>Pause</button>
       </div>
