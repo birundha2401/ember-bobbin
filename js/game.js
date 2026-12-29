@@ -1,5 +1,8 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, GAME_STATES } from "./constants.js";
 import { CinderHearthLevel } from "./level1.js";
+import { MoltenFoundryLevel } from "./level2.js";
+
+const LEVELS = [CinderHearthLevel, MoltenFoundryLevel];
 
 export class Game {
   constructor(canvas, onStateChange) {
@@ -10,7 +13,8 @@ export class Game {
 
     this.onStateChange = onStateChange;
     this.state = GAME_STATES.HOME;
-    this.level = new CinderHearthLevel();
+    this.levelIndex = 0;
+    this.level = new LEVELS[this.levelIndex]();
 
     this.rafId = null;
     this.lastTimestamp = 0;
@@ -56,10 +60,21 @@ export class Game {
     }
   }
 
-  start() {
-    this.level = new CinderHearthLevel();
+  start(levelIndex = this.levelIndex) {
+    this.levelIndex = levelIndex;
+    this.level = new LEVELS[this.levelIndex]();
     this.setState(GAME_STATES.PLAYING);
     this.startLoop();
+  }
+
+  nextLevel() {
+    if (this.levelIndex + 1 < LEVELS.length) {
+      this.start(this.levelIndex + 1);
+    }
+  }
+
+  hasNextLevel() {
+    return this.levelIndex + 1 < LEVELS.length;
   }
 
   resume() {
@@ -77,7 +92,8 @@ export class Game {
 
   goHome() {
     this.stopLoop();
-    this.level = new CinderHearthLevel();
+    this.levelIndex = 0;
+    this.level = new LEVELS[this.levelIndex]();
     this.setState(GAME_STATES.HOME);
     this.render();
   }

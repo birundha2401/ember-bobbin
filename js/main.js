@@ -29,6 +29,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const restartBtn = document.getElementById("restart-btn");
   const pauseHomeBtn = document.getElementById("pause-home-btn");
   const completeRestartBtn = document.getElementById("complete-restart-btn");
+  const nextLevelBtn = document.getElementById("next-level-btn");
   const completeHomeBtn = document.getElementById("complete-home-btn");
   const gameoverRestartBtn = document.getElementById("gameover-restart-btn");
   const gameoverHomeBtn = document.getElementById("gameover-home-btn");
@@ -42,7 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function syncUI(state) {
     hudState.textContent = state;
-    hudLevel.textContent = state === GAME_STATES.HOME ? "Forge" : "Level 1: Cinder Hearth";
+    hudLevel.textContent = state === GAME_STATES.HOME ? "Forge" : game.level.name;
 
     homeScreen.classList.toggle("hidden", state !== GAME_STATES.HOME);
     controlsScreen.classList.toggle("hidden", state !== GAME_STATES.CONTROLS);
@@ -59,6 +60,7 @@ document.addEventListener("DOMContentLoaded", () => {
       pauseStats.textContent = summary;
       completeStats.textContent = summary;
       gameOverStats.textContent = summary;
+      nextLevelBtn.classList.toggle("hidden", !game.hasNextLevel());
     }
   }
 
@@ -97,6 +99,7 @@ document.addEventListener("DOMContentLoaded", () => {
   restartBtn.addEventListener("click", () => game.start());
   pauseHomeBtn.addEventListener("click", () => game.goHome());
   completeRestartBtn.addEventListener("click", () => game.start());
+  nextLevelBtn.addEventListener("click", () => game.nextLevel());
   completeHomeBtn.addEventListener("click", () => game.goHome());
   gameoverRestartBtn.addEventListener("click", () => game.start());
   gameoverHomeBtn.addEventListener("click", () => game.goHome());
